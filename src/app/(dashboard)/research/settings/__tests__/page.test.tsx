@@ -40,12 +40,28 @@ describe('Research > Settings (source configuration)', () => {
     expect(screen.getByRole('button', { name: 'Add source' })).toBeInTheDocument();
   });
 
-  it('says whether documents are still arriving, and offers Type and Active filters', async () => {
+  const latestDocument = (ownerSub: string) => {
+    const sources = page([record('s1', 'source', { domain: 'example.gov.local', active: true }, { name: 'Example Wire' })]);
+    const documents = page([{ ...record('n1', 'news_item', {}), ownerSub, createdAt: new Date(Date.now() - 5 * 60_000).toISOString() }]);
+    api.listEntities.mockImplementation(async (type: string) => (type === 'news_item' ? documents : sources));
+  };
+
+  it('says documents are arriving when a collector wrote the newest one, and offers Type and Active filters', async () => {
+    latestDocument('svc:collector');
     renderPage(<SettingsPage />);
     expect(await screen.findByText(/Articles are arriving\. Last one .* ago\./)).toBeInTheDocument();
-    expect(screen.getByText('2 sources configured')).toBeInTheDocument();
+    expect(screen.getByText('1 source configured')).toBeInTheDocument();
     expect(screen.getByLabelText('Type')).toBeInTheDocument();
     expect(screen.getByLabelText('Active')).toBeInTheDocument();
+  });
+
+  it('claims no arrival when the newest document was not written by a collector', async () => {
+    latestDocument('1c44a170-person');
+    renderPage(<SettingsPage />);
+    await screen.findByText('Example Wire');
+    await waitFor(() => expect(api.listEntities.mock.calls.some((c) => c[0] === 'news_item')).toBe(true));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.queryByText(/arriving|arrived/i)).toBeNull();
   });
 
   it('narrows by type and active on the server', async () => {
