@@ -124,7 +124,7 @@ export function ProjectPage({ id }: { id: string }) {
       <div className="flex items-center justify-between rounded-lg border border-gray-200 bg-white px-5 py-3.5">
         <span className="text-sm">
           <b className="font-semibold text-gray-900">Sources</b>{' '}
-          <span className="text-gray-500">{sources.data == null ? '' : `${sources.data} configured`}</span>
+          <span className="text-gray-500">{sources.data === undefined ? '' : sources.data === null ? '—' : `${sources.data} configured`}</span>
         </span>
         <Link href={researchSettingsHref(row.path)} className="text-sm font-medium text-indigo-700 hover:underline">
           Manage sources

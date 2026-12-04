@@ -7,11 +7,11 @@
 //   node local-stack/stub-writer.mjs            # reads local-stack/stack.env
 //   N8N_WRITER_WEBHOOK_URL=http://127.0.0.1:$STUB_WRITER_PORT/ ./local-stack/up.sh
 //
-// Env: STUB_WRITER_PORT (default 4399), STUB_WRITER_DELAY_MS (default 3000),
+// Env: STUB_WRITER_DEVAUTH_CONFIG (default local-stack/devauth.json), STUB_WRITER_PORT (default 4399), STUB_WRITER_DELAY_MS (default 3000),
 // STUB_WRITER_TENANT_URL / STUB_WRITER_DEVAUTH_URL (default: ports from stack.env).
 import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -26,7 +26,10 @@ const PORT = Number(process.env.STUB_WRITER_PORT || 4399);
 const DELAY = Number(process.env.STUB_WRITER_DELAY_MS || 3000);
 const TENANT = process.env.STUB_WRITER_TENANT_URL || `http://127.0.0.1:${env.STACK_PORT_TENANT}`;
 const DEVAUTH = process.env.STUB_WRITER_DEVAUTH_URL || `http://127.0.0.1:${env.STACK_PORT_DEVAUTH}`;
-const login = JSON.parse(readFileSync(join(here, 'devauth.json'), 'utf8')).users[0];
+const DEVAUTH_CONFIG = process.env.STUB_WRITER_DEVAUTH_CONFIG
+  ? resolve(here, '..', process.env.STUB_WRITER_DEVAUTH_CONFIG)
+  : join(here, 'devauth.json');
+const login = JSON.parse(readFileSync(DEVAUTH_CONFIG, 'utf8')).users[0];
 
 async function writeDraft(story) {
   const tok = await fetch(`${DEVAUTH}/api/v1/auth/token/`, {
@@ -35,15 +38,16 @@ async function writeDraft(story) {
     body: JSON.stringify({ email: login.email, password: login.password, app: env.STACK_SLUG }),
   }).then((r) => r.json());
   const title = String(story.title || story.topic_title || 'Untitled');
+  const note = 'Written by the local stand-in writer, not by AI. It only repeats the topic.';
   const data = {
     status: 'ready_for_review',
     lang: 'en',
     content_type: story.content_type || 'general',
     candidate_index: 0,
     chosen: false,
-    blog: `# ${title}\n\nStub-writer body for "${title}". ${story.context || ''}\n\nSources:\n${story.sources || ''}`,
-    linkedin: `Stub-writer LinkedIn post for "${title}".`,
-    seo: { title, meta: `Stub-writer description for ${title}.` },
+    blog: `# ${title}\n\n${note}\n\n${story.context || ''}\n\nSources:\n${story.sources || ''}`,
+    linkedin: `${title}\n\n${note}`,
+    seo: { title, meta: note },
     topic_ref: String(story.topic_ref),
     _trigger: story.trigger,
     ...(story.triggered_by ? { _triggered_by: story.triggered_by } : {}),

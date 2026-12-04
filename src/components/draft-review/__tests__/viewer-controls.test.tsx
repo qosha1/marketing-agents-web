@@ -12,7 +12,7 @@
 import * as React from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { EntityRecord } from '@/lib/foundry-api';
 
@@ -41,7 +41,22 @@ function withQuery(node: React.ReactNode) {
 
 const draft = { id: 'd1', name: 'A brief', data: { lang: 'en' } } as unknown as EntityRecord;
 
+const translationConfigured = (available: boolean) =>
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ available })));
+
 describe('the translate buttons', () => {
+  beforeEach(() => translationConfigured(true));
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('are not shown when no translation model is configured', async () => {
+    translationConfigured(false);
+    withQuery(<LanguageSwitcher draft={draft} canEdit />);
+    await waitFor(() => expect(screen.getByText(/No translations yet/)).toBeInTheDocument());
+    await waitFor(() => expect(fetch).toHaveBeenCalled());
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.queryAllByRole('button')).toEqual([]);
+  });
+
   it('are hidden from a view-only reader', async () => {
     withQuery(<LanguageSwitcher draft={draft} canEdit={false} />);
     await waitFor(() => expect(screen.getByText(/No translations yet/)).toBeInTheDocument());

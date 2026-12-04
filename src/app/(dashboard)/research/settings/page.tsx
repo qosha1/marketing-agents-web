@@ -16,6 +16,7 @@ import { RecordForm } from '@/components/record-form';
 import { humanizeChoice, readData } from '@/lib/board';
 import { listEntities, listTypes, updateEntity, type EntityRecord } from '@/lib/foundry-api';
 import { sourceFilters, type SourceQuery } from '@/lib/research/filters';
+import { isServiceOwner } from '@/lib/draft-origin';
 import { agoText } from '@/lib/research/topics';
 import { tablePaging, tableSorting, useResearchList } from '@/lib/research/use-list';
 
@@ -31,7 +32,8 @@ export default function ResearchSettingsPage() {
   const typesQuery = useQuery({ queryKey: ['types'], queryFn: () => listTypes() });
   const sourceType = typesQuery.data?.results.find((t) => t.key === 'source') ?? null;
   const typeChoices = ((sourceType?.attributes.find((a) => a.name === 'source_type')?.config as { choices?: string[] } | undefined)?.choices ?? []);
-  // Whether documents are still arriving: the newest one's age.
+  // Whether documents are still arriving: the newest one's age. Only a collector's
+  // writes count; a document a person (or a seed) wrote says nothing about arrival.
   const latest = useQuery({
     queryKey: ['research', 'latest-document'],
     queryFn: () => listEntities('news_item', 1, { page_size: '1' }),
@@ -75,7 +77,9 @@ export default function ResearchSettingsPage() {
         sub={
           latest.isSuccess
             ? newest
-              ? `Articles are arriving. Last one ${agoText(newest.createdAt)}.`
+              ? isServiceOwner(newest.ownerSub)
+                ? `Articles are arriving. Last one ${agoText(newest.createdAt)}.`
+                : undefined
               : 'No articles have arrived yet.'
             : undefined
         }

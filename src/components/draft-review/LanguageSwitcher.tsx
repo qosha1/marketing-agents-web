@@ -64,6 +64,20 @@ export function LanguageSwitcher({
   // is a schema change and no code change (startsim-jb1z's naming ban).
   const typesQuery = useQuery({ queryKey: ['types'], queryFn: () => listTypes() });
 
+  // No model configured means no translate buttons. Only a definite "no" or no
+  // answer yet hides them: a failed check leaves the buttons, and the POST still says why.
+  const availability = useQuery({
+    queryKey: ['translation-available'],
+    queryFn: async (): Promise<boolean> => {
+      const res = await fetch('/actions/translate-draft');
+      if (!res.ok) throw new Error(`Translation check failed (${res.status}).`);
+      return (await res.json()).available !== false;
+    },
+    staleTime: Infinity,
+    retry: false,
+  });
+  const canTranslate = canEdit && (availability.data === true || availability.isError);
+
   const draftType = (typesQuery.data?.results ?? []).find((t) => t.key === DRAFT_TYPE);
   const declaredLangs = declaredLangChoices(draftType);
   // WHAT A DRAFT THAT NEVER RECORDED ITS LANGUAGE IS IN (bd startsim-s0c4b):
@@ -78,7 +92,7 @@ export function LanguageSwitcher({
     .slice()
     .sort((a, b) => localeOf(a).localeCompare(localeOf(b)));
 
-  const targets = canEdit ? translatableTargets(declaredLangs, variants.map((d) => draftLang(d))) : [];
+  const targets = canTranslate ? translatableTargets(declaredLangs, variants.map((d) => draftLang(d))) : [];
 
   // DERIVED, not remembered: we are translating exactly while the language the
   // reviewer asked for is missing from the group. Nothing has to clear it, so

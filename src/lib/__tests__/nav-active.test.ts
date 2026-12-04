@@ -125,7 +125,6 @@ describe('the real sidebar (wireframe C01)', () => {
   const lit = (location: string) => leaves.filter((l) => navIsActive(l.href, location)).map((l) => l.label);
 
   it('lights exactly one row on each page it lists', () => {
-    expect(lit('/')).toEqual(['Dashboard']);
     expect(lit('/content')).toEqual(['Content']);
     expect(lit('/content/calendar')).toEqual(['Content']);
     expect(lit('/content/42')).toEqual(['Content']);

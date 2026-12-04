@@ -14,7 +14,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('next/navigation', () => ({
-  usePathname: () => '/',
+  usePathname: () => '/content',
   useSearchParams: () => new URLSearchParams(),
 }));
 
@@ -86,7 +86,7 @@ describe('AppSidebar at phone width', () => {
   it('closes when a nav link is chosen, including the page you are already on', () => {
     renderSidebar();
     fireEvent.click(menuButton());
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('link', { name: /dashboard/i }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('link', { name: /^content$/i }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 });

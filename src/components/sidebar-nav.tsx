@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * The rail's links (wireframe C01). A flat list: Dashboard, Content, Projects,
+ * The rail's links (wireframe C01). A flat list: Content, Projects,
  * and Research, which opens to Overview / Topics / Sources / Settings. The
  * current page is a solid indigo row; a Research parent whose child is current
  * is tinted instead, so exactly one row is solid.

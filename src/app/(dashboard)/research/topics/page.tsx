@@ -85,7 +85,7 @@ export default function ResearchTopicsPage() {
   );
   const documents =
     facets.data && facets.data.count <= facets.data.results.length
-      ? facets.data.results.reduce((n, t) => n + topicSourceUrls(t).length, 0)
+      ? new Set(facets.data.results.flatMap(topicSourceUrls)).size
       : null;
 
   // One query for the drafts of THIS page of topics, not a scan of every draft.

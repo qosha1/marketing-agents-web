@@ -1,13 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import { buildNav, isNavParent, listTitle } from '@/foundry.nav';
 
-/** Wireframe C01: Dashboard, Content, Projects, then Research with its four pages. */
+/** Content, Projects, then Research with its four pages. No Dashboard until it has something to show. */
 describe('buildNav', () => {
   const items = buildNav();
 
   it('is the short fixed rail, in the wireframe order', () => {
     expect(items.map((e) => ({ href: e.href, label: e.label }))).toEqual([
-      { href: '/', label: 'Dashboard' },
       { href: '/content', label: 'Content' },
       { href: '/projects', label: 'Projects' },
       { href: '/research', label: 'Research' },

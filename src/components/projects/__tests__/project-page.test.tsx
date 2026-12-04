@@ -83,10 +83,11 @@ describe('ProjectPage', () => {
     expect(link.getAttribute('href')).toBe('/research/settings?project=%2Fogmc%2Fgcc-weekly');
   });
 
-  it('shows the shared source count while sources are not scoped to a project', async () => {
+  it('shows a dash, not the shared total, while sources are not scoped to a project', async () => {
     renderPage();
-    expect(await screen.findByText('3 configured')).toBeInTheDocument();
-    expect(countEntities).toHaveBeenCalledWith('source');
+    expect(await screen.findByText('—')).toBeInTheDocument();
+    expect(screen.queryByText(/configured/)).toBeNull();
+    expect(countEntities).not.toHaveBeenCalledWith('source');
   });
 
   it('has a Change client button, and no Save until the brief changes', async () => {

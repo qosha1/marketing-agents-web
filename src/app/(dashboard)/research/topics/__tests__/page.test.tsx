@@ -50,6 +50,18 @@ describe('Research > Topics', () => {
     expect(draftCall[2]['attr.topic_ref__in']).toBe('t1,t2');
   });
 
+  it('counts a document two topics share once', async () => {
+    api.listEntities.mockImplementation(async (type: string) => {
+      if (type !== 'topic') return page([]);
+      return page([
+        record('t1', 'topic', { title: 'New trade route', source_1: 'a', source_2: 'b' }),
+        record('t2', 'topic', { title: 'Licence fee change', source_1: 'b' }),
+      ]);
+    });
+    renderPage(<TopicsPage />);
+    expect(await screen.findByText('2 topics from 2 documents')).toBeInTheDocument();
+  });
+
   it('opens one topic on click', async () => {
     renderPage(<TopicsPage />);
     fireEvent.click(await screen.findByText('Licence fee change'));
