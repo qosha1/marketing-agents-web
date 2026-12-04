@@ -58,7 +58,7 @@ CMD=up
 if [ $# -gt 0 ] && [ "${1#-}" = "$1" ]; then CMD="$1"; shift; fi
 
 # THE WRITER RELAY NEEDS A WEBHOOK, and there is none offline: /actions/generate-drafts
-# refuses with 503 when N8N_WRITER_WEBHOOK_URL is unset outside production, so "Start
+# refuses with 503 when N8N_WRITER_WEBHOOK_URL is unset, so "Start
 # content" on a topic with no draft could never be tried locally. Unless the caller
 # has set that variable, stand up local-stack/stub-writer.mjs on loopback and point
 # the frontend at it. It writes a draft to THIS stack's tenant and nothing else; the

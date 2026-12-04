@@ -42,7 +42,7 @@
  * relayed body CARRIES the caller, positively, and a separate test breaks only
  * the whoami read to prove the relay still happens without it.
  */
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/lib/tenant-fetch', () => ({ tenantFetch: vi.fn() }));
 
@@ -738,6 +738,19 @@ describe('telling the n8n poll a writer is running (bd startsim-m7fdm.19, constr
 });
 
 describe('the webhook URL is EARNED, not assumed (the 2026-10-06 incident)', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('refuses in a production build too: there is no default writer (startsim-80mhg)', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('N8N_WRITER_WEBHOOK_URL', '');
+    stubTenant({ topic: topicWire('ready'), drafts: [] });
+
+    const res = await POST(post({ story: story() }));
+
+    expect(res.status).toBe(503);
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
   it('refuses to relay when no webhook is configured outside production', async () => {
     // The default is the LIVE OGMC writer. A dev server, a preview, or a test
     // harness that reaches it fires a real run against a real customer tenant —
