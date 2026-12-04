@@ -136,10 +136,10 @@ DRAFTS = [
           "Tray suppliers are warning of longer waits. We suggest ordering a few weeks earlier than usual.",
           "Some tray suppliers say new materials are taking longer to arrive. If you usually order a month "
           "ahead, add a few weeks this quarter and confirm the date in writing.", scheduled_in=3),
-    draft("welcome", NEWSLETTER, "lead-times", "What we are watching next month", "published",
-          "Next month we are watching the recycled content consultation and what it could mean for trays.",
-          "We are following the consultation on recycled content in food trays and will write when there is "
-          "something you need to do.", scheduled_in=-4),
+    draft("slower-trays", NEWSLETTER, "lead-times", "A note on slower tray deliveries", "published",
+          "Heads up: some tray suppliers are quoting longer waits. Check your next delivery date this week.",
+          "We have heard that some tray suppliers are quoting longer waits. Ask yours for a confirmed date "
+          "this week, so there is time to adjust your order if you need to.", scheduled_in=-4),
 ]
 
 FILES = {"scopes": SCOPES, "sources": SOURCES, "news": NEWS_ROWS, "topics": TOPICS, "drafts": DRAFTS}

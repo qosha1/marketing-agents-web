@@ -98,14 +98,14 @@ export async function saveBrief(record: EntityRecord, brief: string): Promise<En
 }
 
 /**
- * How many sources a project has. `source` is not scoped to a project yet, so
- * every project shares the one set and the count is that set's size; once `source`
- * declares a scope path the count narrows to the project by itself.
+ * How many sources a project has, or `null` while `source` is not scoped to a
+ * project: the tenant-wide total is not any one project's number. Once `source`
+ * declares a scope path the count appears by itself.
  */
-export async function countProjectSources(path: string): Promise<number> {
+export async function countProjectSources(path: string): Promise<number | null> {
   const types = await listTypes();
   const source = types.results.find((t) => t.key === 'source');
   const scope = (source?.config as { scope?: { pathAttribute?: unknown; path_attribute?: unknown } } | undefined)?.scope;
   const declared = scope?.pathAttribute ?? scope?.path_attribute;
-  return declared ? countEntities('source', { scope: path }) : countEntities('source');
+  return declared ? countEntities('source', { scope: path }) : null;
 }

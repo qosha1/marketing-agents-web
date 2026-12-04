@@ -60,6 +60,16 @@ function providerFor(name: string): ILLMProvider | null {
   return createAnthropicProvider();
 }
 
+/** Is there a model to translate with? The switcher offers no translate buttons without one. */
+export async function GET() {
+  try {
+    const route = resolveTranslationRoute(translationEnv(process.env as Record<string, string | undefined>));
+    return NextResponse.json({ available: !!providerFor(route.provider)?.isAvailable() });
+  } catch {
+    return NextResponse.json({ available: false });
+  }
+}
+
 /**
  * The actual job. Runs AFTER the response has gone out, so every exit is a log
  * line rather than a status code — the caller learns the outcome by the new

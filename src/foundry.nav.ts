@@ -10,7 +10,7 @@
  * `.ts` module and the pure `buildNav` logic is unit-testable without a DOM.
  */
 import { createElement, type ReactNode } from 'react';
-import { FileText, FolderKanban, LayoutDashboard, Search } from 'lucide-react';
+import { FileText, FolderKanban, Search } from 'lucide-react';
 
 import { CONTENT_TYPE_KEY } from '@/lib/content';
 import type { EntityTypeDef } from '@/lib/foundry-api';
@@ -54,7 +54,6 @@ export function listTitle(type: Pick<EntityTypeDef, 'key' | 'label'>): string {
 
 export function buildNav(): NavEntry[] {
   return [
-    { href: '/', label: 'Dashboard', icon: createElement(LayoutDashboard) },
     {
       href: '/content',
       label: 'Content',

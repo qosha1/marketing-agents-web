@@ -1,13 +1,9 @@
 /**
- * Marketing Agents home = the system-health dashboard (bd 768w.16.8.5).
- *
- * The home bubbles up the whole system rather than dropping straight into one
- * workflow: what needs a human (as predicates over fields, not status equality),
- * the shape of the content pipeline, and whether ingestion is still running.
- * Topic review itself lives in the Content tabs (the topic status board).
+ * Home is Content. The dashboard stays out of the app until what it shows is
+ * decided (bd startsim-x1r3i).
  */
-import { DashboardHome } from '@/components/dashboard';
+import { redirect } from 'next/navigation';
 
 export default function HomePage() {
-  return <DashboardHome />;
+  redirect('/content');
 }
