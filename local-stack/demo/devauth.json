@@ -1,0 +1,9 @@
+{
+  "$note": "The demo stack's only user: the shared local dev login. Loopback only; not a credential for anything real.",
+  "audience": "tenant:marketing-agents",
+  "org_id": "marketing-agents",
+  "company_id": "marketing-agents",
+  "users": [
+    { "email": "dev@local.test", "password": "localdev123", "role": "admin", "first_name": "Dev", "last_name": "Local" }
+  ]
+}
