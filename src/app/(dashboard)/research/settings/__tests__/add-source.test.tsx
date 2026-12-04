@@ -1,0 +1,169 @@
+/**
+ * Add source on a tenant where sources belong to a project (startsim-iv18p):
+ * the form says whether the address can be read, saving collects it, and the
+ * list keeps saying how the last read went. A tenant without that keeps today's form.
+ */
+import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { ApiException } from '@startsimpli/api';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { page, renderPage } from '@/lib/research/__tests__/page-harness';
+import { record } from '@/lib/research/__tests__/fixtures';
+import { ACTIVE_PROJECT_KEY } from '@/lib/project-scope';
+
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+  usePathname: () => '/research/settings',
+  useSearchParams: () => new URLSearchParams(),
+}));
+const api = vi.hoisted(() => ({ listEntities: vi.fn(), listTypes: vi.fn(), updateEntity: vi.fn(), createEntity: vi.fn() }));
+vi.mock('@/lib/foundry-api', () => api);
+const http = vi.hoisted(() => ({ post: vi.fn() }));
+vi.mock('@/lib/api', () => ({ api: { client: http } }));
+const notify = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
+vi.mock('@startsimpli/ui', async (original) => ({ ...(await original<object>()), notify }));
+
+import SettingsPage from '../page';
+
+vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
+
+const attr = (name: string, dataType = 'string') => ({ id: name, name, dataType, required: false, config: {} });
+const sourceType = (config: object) => ({
+  id: 's', key: 'source', label: 'Source', config,
+  attributes: [attr('domain'), attr('feed_url'), attr('tier', 'integer'), attr('active', 'boolean')],
+});
+const SCOPED = { scope: { pathAttribute: 'scope_path' } };
+const projects = page([
+  record('p1', 'scope', { name: 'Packaging', kind: 'project', path: '/packaging', active: true }),
+  record('p2', 'scope', { name: 'Newsletter', kind: 'project', path: '/newsletter', active: true }),
+]);
+let sources = page([record('s1', 'source', { domain: 'old.example' }, { name: 'Old Wire' })]);
+
+const checked = {
+  readable: true, reason: '', kind: 'feed', address: 'https://trays.example/feed.xml',
+  sample: { title: 'Trays are late again', url: 'https://trays.example/1', publishedAt: null, snippet: '' },
+};
+
+function serve(config: object, { check = checked as unknown, collect = { readable: true, reason: '', found: 3, added: 3 } as unknown } = {}) {
+  api.listTypes.mockResolvedValue(page([sourceType(config)] as never));
+  http.post.mockImplementation(async (url: string) => {
+    const answer = url.includes('sources/check') ? check : collect;
+    if (answer instanceof Error) throw answer;
+    return answer;
+  });
+}
+
+beforeEach(() => {
+  const stored = new Map<string, string>();
+  Object.defineProperty(window, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (k: string) => stored.get(k) ?? null,
+      setItem: (k: string, v: string) => void stored.set(k, v),
+      removeItem: (k: string) => void stored.delete(k),
+    },
+  });
+  vi.clearAllMocks();
+  sources = page([record('s1', 'source', { domain: 'old.example' }, { name: 'Old Wire' })]);
+  api.listEntities.mockImplementation(async (type: string) => (type === 'scope' ? projects : type === 'source' ? sources : page([])));
+  api.createEntity.mockResolvedValue({ id: 'new-source' });
+});
+
+async function openForm(address = 'trays.example/news') {
+  renderPage(<SettingsPage />);
+  await screen.findByText('Old Wire');
+  fireEvent.click(screen.getByRole('button', { name: 'Add source' }));
+  fireEvent.change(await screen.findByLabelText(/^Name/), { target: { value: 'Tray Weekly' } });
+  const field = screen.getByLabelText(/^(Address|Domain)/);
+  fireEvent.change(field, { target: { value: address } });
+  fireEvent.blur(field);
+}
+const choose = (path: string) => fireEvent.change(screen.getByLabelText(/^Project/), { target: { value: path } });
+const submitForm = () => fireEvent.submit(screen.getByLabelText(/^Name/).closest('form')!);
+
+describe('a tenant without per-project sources', () => {
+  it('keeps the old form and never asks the server to check', async () => {
+    serve({});
+    await openForm();
+    expect(screen.queryByLabelText(/^Project/)).toBeNull();
+    expect(screen.getByLabelText(/^Domain/)).toBeInTheDocument();
+    expect(http.post).not.toHaveBeenCalled();
+  });
+});
+
+describe('a tenant where sources belong to a project', () => {
+  it('says the address is readable and shows a real article', async () => {
+    serve(SCOPED);
+    await openForm();
+    expect(await screen.findByText(/Readable\. Latest: Trays are late again/)).toBeInTheDocument();
+    expect(http.post).toHaveBeenCalledWith('api/v1/sources/check', { address: 'trays.example/news' });
+  });
+
+  it('says why an address cannot be read', async () => {
+    serve(SCOPED, { check: { readable: false, reason: 'No articles were found at this address.', kind: '', address: '', sample: null } });
+    await openForm();
+    expect(await screen.findByText('Not readable: No articles were found at this address.')).toBeInTheDocument();
+  });
+
+  it('asks which project, and will not save without one', async () => {
+    serve(SCOPED);
+    await openForm();
+    submitForm();
+    expect(await screen.findByText('Choose a project.')).toBeInTheDocument();
+    expect(api.createEntity).not.toHaveBeenCalled();
+  });
+
+  it('saves into the chosen project with the address that was read, then collects', async () => {
+    serve(SCOPED);
+    await openForm();
+    await screen.findByText(/Readable\./);
+    choose('/packaging');
+    submitForm();
+    await waitFor(() => expect(http.post).toHaveBeenCalledWith('api/v1/sources/new-source/collect', {}));
+    expect(api.createEntity).toHaveBeenCalledWith({
+      entityType: 'source',
+      name: 'Tray Weekly',
+      data: { active: true, scope_path: '/packaging', domain: 'trays.example', feed_url: 'https://trays.example/feed.xml' },
+    });
+    await waitFor(() => expect(notify.success).toHaveBeenCalledWith('Source added. 3 articles collected.'));
+  });
+
+  it('uses the active project without asking', async () => {
+    window.localStorage.setItem(ACTIVE_PROJECT_KEY, '/newsletter');
+    serve(SCOPED);
+    await openForm();
+    expect(screen.queryByLabelText(/^Project/)).toBeNull();
+    submitForm();
+    await waitFor(() => expect(api.createEntity).toHaveBeenCalled());
+    expect(api.createEntity.mock.calls[0][0].data.scope_path).toBe('/newsletter');
+  });
+
+  it('says so when the saved source could not be collected', async () => {
+    serve(SCOPED, { collect: { readable: false, reason: 'The address took too long to answer.', found: 0, added: 0 } });
+    await openForm();
+    choose('/packaging');
+    submitForm();
+    await waitFor(() => expect(notify.error).toHaveBeenCalledWith('Source saved, but it could not be read: The address took too long to answer.'));
+  });
+
+  it('still saves where the server has no check yet', async () => {
+    serve(SCOPED, { check: new ApiException('Not found', { status: 404 }), collect: new ApiException('Not found', { status: 404 }) });
+    await openForm();
+    choose('/packaging');
+    submitForm();
+    await waitFor(() => expect(notify.success).toHaveBeenCalledWith('Source added.'));
+    expect(screen.queryByText(/readable/i)).toBeNull();
+    expect(notify.error).not.toHaveBeenCalled();
+  });
+
+  it('keeps saying in the list how the last read went', async () => {
+    serve(SCOPED);
+    sources = page([
+      record('s1', 'source', { domain: 'a.example', last_check_status: 'unreadable', last_check_message: 'This address cannot be read.' }, { name: 'Old Wire' }),
+      record('s2', 'source', { domain: 'b.example', last_check_status: 'readable' }, { name: 'Good Wire' }),
+    ]);
+    renderPage(<SettingsPage />);
+    expect(await screen.findByText('Not readable: This address cannot be read.')).toBeInTheDocument();
+    expect(screen.getByText('Readable')).toBeInTheDocument();
+  });
+});

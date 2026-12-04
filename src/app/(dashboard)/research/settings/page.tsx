@@ -10,11 +10,13 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { BaseDialog, Button, UnifiedTable, notify, type ColumnConfig } from '@startsimpli/ui';
 import { Plus } from 'lucide-react';
 
+import { AddSourceForm } from '@/components/research/add-source-form';
 import { ResearchToolbar } from '@/components/research/list-toolbar';
 import { ResearchHead, plural } from '@/components/research/page-head';
 import { RecordForm } from '@/components/record-form';
 import { humanizeChoice, readData } from '@/lib/board';
 import { listEntities, listTypes, updateEntity, type EntityRecord } from '@/lib/foundry-api';
+import { declaredPathAttr } from '@/lib/project-scope';
 import { sourceFilters, type SourceQuery } from '@/lib/research/filters';
 import { isServiceOwner } from '@/lib/draft-origin';
 import { agoText } from '@/lib/research/topics';
@@ -22,6 +24,20 @@ import { tablePaging, tableSorting, useResearchList } from '@/lib/research/use-l
 
 const str = (v: unknown) => (v == null ? '' : String(v));
 const isOn = (s: EntityRecord) => readData(s.data, 'active') === true || readData(s.data, 'active') === 'true';
+
+/** The name, and under it how the last read went (where the tenant records it). */
+function NameCell({ source }: { source: EntityRecord }) {
+  const status = str(readData(source.data, 'last_check_status'));
+  return (
+    <div>
+      <span className="font-medium text-neutral-900">{source.name}</span>
+      {status === 'readable' ? <p className="text-xs text-neutral-500">Readable</p> : null}
+      {status === 'unreadable' ? (
+        <p className="text-xs text-error-600">Not readable: {str(readData(source.data, 'last_check_message'))}</p>
+      ) : null}
+    </div>
+  );
+}
 
 export default function ResearchSettingsPage() {
   const qc = useQueryClient();
@@ -47,7 +63,7 @@ export default function ResearchSettingsPage() {
   });
 
   const columns: ColumnConfig<EntityRecord>[] = [
-    { id: 'name', header: 'Name', sortable: true, cell: (s) => <span className="font-medium text-neutral-900">{s.name}</span> },
+    { id: 'name', header: 'Name', sortable: true, cell: (s) => <NameCell source={s} /> },
     { id: 'type', header: 'Type', sortable: true, width: 160, cell: (s) => <span className="whitespace-nowrap">{humanizeChoice(str(readData(s.data, 'source_type'))) || '—'}</span> },
     { id: 'domain', header: 'Domain', sortable: true, width: 170, cell: (s) => str(readData(s.data, 'domain')) || '—' },
     { id: 'tier', header: 'Tier', sortable: true, width: 90, cell: (s) => str(readData(s.data, 'tier')) || '—' },
@@ -145,7 +161,17 @@ export default function ResearchSettingsPage() {
         }
       />
       <BaseDialog open={adding} onOpenChange={setAdding} size="lg">
-        {sourceType ? (
+        {sourceType && declaredPathAttr(sourceType) ? (
+          <AddSourceForm
+            type={sourceType}
+            onSaved={() => {
+              setAdding(false);
+              // The source list, its documents and the project counts all moved.
+              void qc.invalidateQueries({ queryKey: ['research'] });
+            }}
+            onCancel={() => setAdding(false)}
+          />
+        ) : sourceType ? (
           <RecordForm
             type={sourceType}
             defaults={{ active: true }}
