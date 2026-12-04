@@ -26,4 +26,4 @@ Ports: `DEMO_PORT_GATEWAY`, `_DEVAUTH`, `_TENANT`, `_FRONTEND`, `_WRITER` (4410-
 - Not there yet: collecting on a schedule, suggesting topics, sign-up, payment.
 - Each source and its documents belong to one project (local-stack/demo/project-sources.schema.json).
   The seeded addresses end in .example, so reading them fails; add a real site to see collection.
-  Translate is not offered: no translation model is configured here.
+- Translate is not offered: no translation model is configured here.
