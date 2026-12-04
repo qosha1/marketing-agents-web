@@ -1,0 +1,22 @@
+{
+  "$schema_note": "Per-project sources and documents (startsim-iv18p), applied by the demo stack on top of local-stack/schema/marketing-agents.json. KEPT OUT OF scripts/schemas IN start-simpli-api ON PURPOSE: declaring this scope on a tenant that already holds documents hides them from every project view, and no tenant gets it without that decision being taken.",
+  "types": [
+    {
+      "key": "source",
+      "label": "Source",
+      "config": { "access": {}, "scope": { "path_attribute": "scope_path" } },
+      "attributes": [
+        { "name": "scope_path", "data_type": "text", "required": false, "config": {} },
+        { "name": "last_check_status", "data_type": "text", "required": false, "config": {} },
+        { "name": "last_check_message", "data_type": "text", "required": false, "config": {} },
+        { "name": "last_checked_at", "data_type": "text", "required": false, "config": {} }
+      ]
+    },
+    {
+      "key": "news_item",
+      "label": "News item",
+      "config": { "access": {}, "scope": { "path_attribute": "scope_path" } },
+      "attributes": [{ "name": "scope_path", "data_type": "text", "required": false, "config": {} }]
+    }
+  ]
+}
