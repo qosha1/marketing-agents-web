@@ -116,8 +116,12 @@ export function AddSourceForm({ type, onSaved, onCancel }: Props) {
     // an earlier suggestion may have failed, and adding the source again is the retry.
     const suggest = () => void requestSuggestions(project)?.catch((error: unknown) => notify.error(messageOf(error)));
     try {
-      const collected = await collectSource(id);
-      if (!collected) notify.success(was);
+      // A source that is off is not read; what was already collected can still become topics.
+      const collected = off ? null : await collectSource(id);
+      if (off) {
+        notify.success(was);
+        suggest();
+      } else if (!collected) notify.success(was);
       else {
         if (!collected.readable) unread(collected.reason);
         else notify.success(`${was} ${plural(collected.added, 'article')} collected.`);

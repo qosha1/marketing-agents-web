@@ -29,6 +29,8 @@ export interface TenantPort {
   /** Replaces `data`; refused (412) when the row is no longer at `version`. */
   patch(id: string, data: Record<string, unknown>, version?: number): Promise<void>;
   link(relType: string, source: string, target: string): Promise<void>;
+  /** What `source` already links to. A second link for the same pair would be stored twice. */
+  targets(relType: string, source: string): Promise<string[]>;
 }
 
 export class TenantError extends Error {
@@ -72,5 +74,7 @@ export function tenantAs(auth: string): TenantPort {
     link: async (relType, source, target) => {
       await call('relationships', 'POST', { rel_type: relType, source, target });
     },
+    targets: async (relType, source) =>
+      (await pages<{ target: string }>('relationships', { rel_type: relType, source })).map((edge) => edge.target),
   };
 }

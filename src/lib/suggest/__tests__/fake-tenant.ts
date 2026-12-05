@@ -42,6 +42,7 @@ export function fakeTenant(types: TypeDef[] = TYPES) {
       row.version = (row.version ?? 0) + 1;
     },
     link: async (rel, source, target) => void links.push([rel, source, target]),
+    targets: async (rel, source) => links.filter(([r, s]) => r === rel && s === source).map(([, , target]) => target),
   };
   const of = (type: string) => rows.filter((r) => r.entity_type === type);
   return { port, rows, links, add, of };

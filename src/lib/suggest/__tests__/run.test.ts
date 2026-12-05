@@ -181,6 +181,26 @@ describe('failure and retry', () => {
     expect(statusOf(t)).toEqual(['cited', 'cited']);
   });
 
+  it('a link that failed is made on a later run, once', async () => {
+    const t = seeded();
+    const one = t.doc(1);
+    const two = t.doc(2);
+    const link = t.port.link;
+    let calls = 0;
+    t.port.link = async (...args) => {
+      if (++calls === 2) throw new TenantError(500);
+      return link(...args);
+    };
+    const model = fakeModel(() => JSON.stringify({ topics: [{ title: 'Both', angle: 'x', document_ids: ['d1', 'd2'] }] }));
+    await run(t, model);
+    expect(t.links).toHaveLength(1);
+    await run(t, model);
+    await run(t, model);
+    const [topic] = t.of('topic');
+    expect(t.links).toEqual([['grounded_by', topic.id, one.id], ['grounded_by', topic.id, two.id]]);
+    expect(model.generate).toHaveBeenCalledTimes(1);
+  });
+
   it('8: an expired session ends the run as failed where it can still be written', async () => {
     const t = seeded();
     t.doc(1);

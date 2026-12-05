@@ -120,8 +120,10 @@ async function pass(
   const titles = topics.map((t) => String(t.data.title ?? t.name));
   const documents = await tenant.list('news_item', { ...here, 'attr.status__in': 'new,acceptable' });
 
-  // Left over from a run that stopped part-way: already in a topic, not yet marked.
-  for (const doc of documents.filter((d) => cited.has(urlOf(d)))) await settle(tenant, doc, true, now);
+  // Left over from a run that stopped part-way: already in a topic, perhaps not linked, not yet marked.
+  const unfinished = documents.filter((d) => cited.has(urlOf(d)) && !d.data.considered_at);
+  await relink(tenant, topics, unfinished);
+  for (const doc of unfinished) await settle(tenant, doc, true, now);
 
   const fresh = documents.filter((d) => !cited.has(urlOf(d)) && !d.data.considered_at && urlOf(d));
   for (let start = 0; start < fresh.length; start += BATCH) {
@@ -163,6 +165,17 @@ async function store(tenant: TenantPort, project: Row, projectPath: string, prop
     },
   });
   for (const doc of proposal.documents) await tenant.link('grounded_by', topic.id, doc.id);
+}
+
+/** Make the `grounded_by` links a stopped run did not get to. */
+async function relink(tenant: TenantPort, topics: Row[], documents: Row[]): Promise<void> {
+  for (const topic of topics) {
+    const cites = new Set(SOURCE_KEYS.map((k) => String(topic.data[k] ?? '')));
+    const due = documents.filter((d) => cites.has(urlOf(d)));
+    if (!due.length) continue;
+    const have = new Set(await tenant.targets('grounded_by', topic.id));
+    for (const doc of due) if (!have.has(doc.id)) await tenant.link('grounded_by', topic.id, doc.id);
+  }
 }
 
 /**

@@ -273,10 +273,11 @@ describe('adding an address the project already has', () => {
     expect(screen.queryByLabelText(/entered/i)).toBeNull();
   });
 
-  it('never switches a source back on, and says it is off', async () => {
+  it('never switches a source back on or reads one that is off, and says it is off', async () => {
     await readd(stored({ active: false }), 'trays.example/news');
     expect(api.updateEntity.mock.calls[0][1].data.active).toBe(false);
-    expect(notify.success).toHaveBeenCalledWith('That source was already there, and it is off. 3 articles collected.');
+    expect(http.post).not.toHaveBeenCalledWith('api/v1/sources/s9/collect', {});
+    expect(notify.success).toHaveBeenCalledWith('That source was already there, and it is off.');
   });
 
   it('leaves the same address in another project alone', async () => {
