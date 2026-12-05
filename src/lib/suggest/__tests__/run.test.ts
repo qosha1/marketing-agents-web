@@ -95,6 +95,24 @@ describe('suggesting', () => {
     t.doc(1);
     await run(t, fakeModel(() => JSON.stringify({ topics: [{ title: 'Made up', angle: 'x', document_ids: ['d1', 'd9'] }] })));
     expect(t.of('topic')).toHaveLength(0);
+    expect(runRecord(t)?.last_status).toBe('empty');
+  });
+
+  it('an answer with no topics marks nothing, says so, and is asked again next time', async () => {
+    const t = seeded();
+    t.doc(1);
+    t.doc(2);
+    await run(t, fakeModel(() => JSON.stringify({ topics: [] })));
+    expect(runRecord(t)).toMatchObject({ last_status: 'empty', message: '' });
+    expect(statusOf(t)).toEqual(['new', 'new']);
+    expect(t.of('news_item').some((d) => d.data.considered_at)).toBe(false);
+    const model = fakeModel();
+    await run(t, model);
+    expect(model.generate).toHaveBeenCalledTimes(1);
+    expect(t.of('topic')).toHaveLength(1);
+    expect(runRecord(t)?.last_status).toBe('done');
+    // With nothing left to ask about, a further run is simply done.
+    await run(t, model);
     expect(runRecord(t)?.last_status).toBe('done');
   });
 
@@ -129,10 +147,10 @@ describe('suggesting', () => {
       fakeModel(() => {
         other.data = { ...other.data, status: 'rejected' };
         other.version = 2;
-        return JSON.stringify({ topics: [] });
+        return JSON.stringify({ topics: [{ title: 'One', angle: 'x', document_ids: ['d1'] }] });
       }),
     );
-    expect(statusOf(t)).toEqual(['surfaced', 'rejected']);
+    expect(statusOf(t)).toEqual(['cited', 'rejected']);
   });
 
   it('6: never writes to the project record', async () => {

@@ -77,6 +77,13 @@ describe('Research > Topics suggestion line', () => {
     expect(await screen.findByText(/it stopped part-way/, {}, { timeout: 8000 })).toBeInTheDocument();
   }, 12000);
 
+  it('says when a run found no topics', async () => {
+    window.localStorage.setItem(ACTIVE_PROJECT_KEY, '/packaging');
+    serve([runOf('/packaging', 'empty')]);
+    renderPage(<TopicsPage />);
+    expect(await screen.findByText('No topics found. Add the source again to try once more.')).toBeInTheDocument();
+  });
+
   it('says nothing when done, and never asks where there is no such record', async () => {
     serve([runOf('/packaging', 'done')], false);
     renderPage(<TopicsPage />);

@@ -6,8 +6,8 @@
  * a scheduled run can call the same two.
  *
  * Safe to repeat: documents a topic already cites are never sent again, a
- * document is stamped `considered_at` once its batch is stored, and topics are
- * only ever created. A person's mark on a document is never overwritten.
+ * document is stamped `considered_at` once its batch has stored topics (a batch
+ * that gave none is asked about again), and topics are only ever created. A person's mark on a document is never overwritten.
  */
 import { createHash } from 'node:crypto';
 
@@ -59,7 +59,7 @@ export async function prepareSuggestion(deps: Deps, projectPath: string): Promis
   if (!project || project.data.kind !== 'project') return { status: 'not_found' };
   if (project.permissions && project.permissions.can_edit === false) return { status: 'forbidden' };
 
-  const record = (as: TenantPort, status: 'running' | 'done' | 'failed', message = '') =>
+  const record = (as: TenantPort, status: 'running' | 'done' | 'empty' | 'failed', message = '') =>
     as.upsert({
       entity_type: RUN_TYPE,
       external_id: `suggest|${project.id}`,
@@ -91,8 +91,8 @@ export async function prepareSuggestion(deps: Deps, projectPath: string): Promis
         lock.next = null;
         try {
           if (as !== tenant) await record(as, 'running');
-          await pass(as, model, project, projectPath, now, () => record(as, 'running'));
-          if (!lock.next) await record(as, 'done');
+          const outcome = await pass(as, model, project, projectPath, now, () => record(as, 'running'));
+          if (!lock.next) await record(as, outcome);
         } catch (error) {
           console.error('[suggest-topics] failed', { project: project.id, kind: (error as Error).constructor.name });
           // If this write fails too, the record's old heartbeat is what says it died.
@@ -113,7 +113,7 @@ async function pass(
   projectPath: string,
   now: () => Date,
   heartbeat: () => Promise<unknown>,
-): Promise<void> {
+): Promise<'done' | 'empty'> {
   const here = { 'attr.scope_path': projectPath };
   const topics = await tenant.list('topic', here);
   const cited = new Set(topics.flatMap((t) => SOURCE_KEYS.map((k) => String(t.data[k] ?? ''))).filter(Boolean));
@@ -126,6 +126,7 @@ async function pass(
   for (const doc of unfinished) await settle(tenant, doc, true, now);
 
   const fresh = documents.filter((d) => !cited.has(urlOf(d)) && !d.data.considered_at && urlOf(d));
+  let kept = 0;
   for (let start = 0; start < fresh.length; start += BATCH) {
     const batch = fresh.slice(start, start + BATCH);
     await heartbeat();
@@ -135,8 +136,10 @@ async function pass(
     const spent = { project: project.id, documents: batch.length, promptTokens: answer.promptTokens, completionTokens: answer.completionTokens };
     console.info('[suggest-topics] model call', spent);
     const proposals = readProposals(answer.content, batch);
-    // None is a possible answer, and those documents are not asked about again: leave a trace.
     console.info('[suggest-topics] topics kept', { project: project.id, kept: proposals.length });
+    // No topics: mark nothing, so adding a source again asks about these once more.
+    if (!proposals.length) continue;
+    kept += proposals.length;
     const used = new Set<string>();
     for (const proposal of proposals) {
       await store(tenant, project, projectPath, proposal);
@@ -145,6 +148,7 @@ async function pass(
     }
     for (const doc of batch) await settle(tenant, doc, used.has(doc.id), now);
   }
+  return fresh.length && !kept ? 'empty' : 'done';
 }
 
 async function store(tenant: TenantPort, project: Row, projectPath: string, proposal: Proposal): Promise<void> {
