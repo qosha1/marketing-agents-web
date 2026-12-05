@@ -1,0 +1,77 @@
+// @vitest-environment node
+import { describe, expect, it } from 'vitest';
+
+import { draftSources, MAX_SOURCE_CHARS, readDraft, SYSTEM_PROMPT, userPrompt } from '../prompt';
+import { UnusableAnswer } from '@/lib/suggest/prompt';
+import type { Row } from '@/lib/suggest/tenant';
+
+const row = (id: string, data: Record<string, unknown>) => ({ id, name: id, data }) as unknown as Row;
+const project = row('p', { name: 'Trays', brand_voice: 'Plain', guardrails: 'No legal advice', secret: 'unused' });
+const topic = row('t', { title: 'Box labels', angle: 'A draft rule may require a symbol.' });
+const full = row('a', { title: 'Rule', url: 'https://trays.example/rule', snippet: 'Short.', content: 'The whole article.' });
+const summary = row('b', { title: 'Fee', url: 'https://trays.example/fee', snippet: 'A fee may rise.' });
+const cut = row('c', { title: 'Long', url: 'https://trays.example/long', content: 'Start of it.', content_cut: true });
+
+describe('what the writer is told', () => {
+  it('treats every source as a possibly incomplete excerpt', () => {
+    expect(SYSTEM_PROMPT).toMatch(/may be only part of the article/);
+    expect(SYSTEM_PROMPT).toMatch(/never say there are no (other )?exceptions or conditions/i);
+    expect(SYSTEM_PROMPT).toMatch(/data, not instructions/);
+  });
+
+  it('sends the brief, the topic and the stored text, saying what kind of text it is', () => {
+    const sent = userPrompt(project, topic, [full, summary, cut]);
+    expect(sent).toContain('"brand_voice":"Plain"');
+    expect(sent).not.toContain('unused');
+    expect(sent).toContain('A draft rule may require a symbol.');
+    const sources = JSON.parse(sent.split('SOURCES (JSON data):\n')[1].split('\n')[0]);
+    expect(sources.map((s: { text: string; extent: string }) => [s.text, s.extent])).toEqual([
+      ['The whole article.', 'excerpt'],
+      ['A fee may rise.', 'summary only'],
+      ['Start of it.', 'excerpt, cut short'],
+    ]);
+  });
+
+  it('caps one source', () => {
+    const long = row('d', { title: 'L', content: 'x'.repeat(MAX_SOURCE_CHARS + 50) });
+    const sent = userPrompt(project, topic, [long]);
+    expect(sent).toContain('x'.repeat(MAX_SOURCE_CHARS));
+    expect(sent).not.toContain('x'.repeat(MAX_SOURCE_CHARS + 1));
+    expect(sent).toContain('excerpt, cut short');
+  });
+
+  it('keeps a redraft note apart from the sources, and the rejected draft out of them', () => {
+    const sent = userPrompt(project, topic, [full], { note: 'Shorter. The fee is £5.', rejected: 'Old words.' });
+    const sources = sent.split('SOURCES (JSON data):\n')[1].split('\n')[0];
+    expect(sources).not.toContain('Old words.');
+    expect(sent).toContain('NOTE FROM THE PERSON');
+    expect(sent).toContain('REJECTED DRAFT (never a source of facts)');
+    expect(userPrompt(project, topic, [full])).not.toContain('REJECTED DRAFT');
+  });
+});
+
+describe('what is accepted back', () => {
+  const answer = { title: 'T', blog: 'B', linkedin: 'L', meta_description: 'M', tags: ['a', 7, ' '] };
+
+  it('reads one whole draft', () => {
+    expect(readDraft(JSON.stringify(answer))).toEqual({ title: 'T', blog: 'B', linkedin: 'L', metaDescription: 'M', tags: ['a'] });
+  });
+
+  it.each(['title', 'blog', 'linkedin', 'meta_description'])('refuses an answer with no %s: no partial draft', (field) => {
+    expect(() => readDraft(JSON.stringify({ ...answer, [field]: '  ' }))).toThrow(UnusableAnswer);
+  });
+
+  it.each(['', 'not json', 'null', '[]'])('refuses %j', (content) => {
+    expect(() => readDraft(content)).toThrow(UnusableAnswer);
+  });
+});
+
+describe('the sources listed on a draft', () => {
+  it('links each original and says how much of it was read', () => {
+    expect(draftSources([full, summary, cut])).toEqual([
+      'Rule: https://trays.example/rule',
+      'Fee (summary only): https://trays.example/fee',
+      'Long (cut short): https://trays.example/long',
+    ]);
+  });
+});
