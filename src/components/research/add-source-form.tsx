@@ -7,6 +7,7 @@
  */
 import { useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { ApiException } from '@startsimpli/api';
 import { Button, Input, Label, notify } from '@startsimpli/ui';
 
 import { AttributeField } from '@/components/attribute-field';
@@ -19,7 +20,11 @@ import { requestSuggestions } from '@/lib/research/suggest';
 import { SCOPE_PATH_ATTR } from '@/lib/scope';
 
 const EXTRA_FIELDS = ['tier', 'source_type', 'active'];
-const messageOf = (error: unknown) => (error instanceof Error ? error.message : 'Something went wrong.');
+/** A server error's body can be a whole error page; the person gets a sentence. */
+function messageOf(error: unknown) {
+  if (error instanceof ApiException && (error.status ?? 0) >= 500) return 'The server had a problem. Try again in a moment.';
+  return error instanceof Error ? error.message : 'Something went wrong.';
+}
 
 interface Props {
   type: EntityTypeDef;
