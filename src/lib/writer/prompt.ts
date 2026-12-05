@@ -22,6 +22,9 @@ export const SYSTEM_PROMPT = [
   'A thin source gets a short draft, never a padded one.',
   'Write in your own words and your own order: do not copy a source\'s sentences. A hedge or condition keeps its force when reworded.',
   'The LinkedIn post is two to four sentences. The meta description is one plain sentence under 160 characters. Carry fewer facts there, each one whole.',
+  'A caveat about what a figure can show goes wherever the figure goes, in every part; if there is no room for the caveat, leave the figure out.',
+  'How many were asked is not how many answered one way: never give the first as the number who said something.',
+  'Do not remark on a source\'s choice of words.',
   'The extent of a source is for you alone: never mention the summary, extent or input in the draft.',
   'Answer with JSON only: {"title":string,"blog":string,"linkedin":string,"meta_description":string,"tags":[string]}.',
 ].join('\n');

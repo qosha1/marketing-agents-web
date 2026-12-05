@@ -30,6 +30,10 @@ describe('what the writer is told', () => {
     expect(SYSTEM_PROMPT).toMatch(/never mention the summary, extent/);
   });
 
+  it('keeps a caveat with its figure', () => {
+    expect(SYSTEM_PROMPT).toMatch(/caveat about what a figure can show goes wherever the figure goes/);
+  });
+
   it('forbids advice and anything about what the reader should do', () => {
     expect(SYSTEM_PROMPT).toMatch(/no advice, recommendations or next steps/i);
     expect(SYSTEM_PROMPT).toMatch(/never say who is affected/i);
