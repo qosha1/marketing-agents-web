@@ -100,7 +100,7 @@ describe('writing one draft', () => {
     const first = await prepareDraft({ tenant: t.port, model }, { topicId: t.topic.id, trigger: 'generate_button' });
     await expect(write(t, model)).resolves.toBe('queued');
     if (first.status === 'started') await first.work();
-    expect(model.generate).toHaveBeenCalledTimes(1);
+    expect(model.generate).toHaveBeenCalledTimes(2); // one run: write, then check
   });
 });
 
@@ -132,5 +132,35 @@ describe('refusals and failures', () => {
     await write(t, answers());
     expect(t.of('draft')).toHaveLength(1);
     expect(record(t)).toMatchObject({ last_status: 'done', message: '' });
+  });
+});
+
+describe('the checking pass', () => {
+  const inTurn = (...contents: string[]): ModelPort => {
+    let turn = 0;
+    return { generate: vi.fn(async () => ({ content: contents[turn++], promptTokens: 10, completionTokens: 5 })) };
+  };
+  const FIRST = JSON.stringify(ANSWER);
+
+  it('holds the first answer against the same input and stores what comes back', async () => {
+    const t = setup();
+    const model = inTurn(FIRST, JSON.stringify({ ...ANSWER, blog: 'Corrected.' }));
+    await write(t, model);
+    const [first, second] = vi.mocked(model.generate).mock.calls;
+    expect(second[0]).not.toBe(first[0]);
+    expect(second[1]).toContain(first[1]);
+    expect(second[1]).toContain('"blog":"B"');
+    expect(t.of('draft')[0].data.blog).toBe('Corrected.');
+  });
+
+  it.each([
+    ['does not answer', () => Promise.reject(new Error('down'))],
+    ['sends back something unusable', async () => ({ content: 'no', promptTokens: 1, completionTokens: 1 })],
+  ])('stores nothing when the check %s', async (_, second) => {
+    const t = setup();
+    const generate = vi.fn().mockResolvedValueOnce({ content: FIRST, promptTokens: 1, completionTokens: 1 }).mockImplementationOnce(second);
+    await write(t, { generate });
+    expect(t.of('draft')).toEqual([]);
+    expect(record(t).last_status).toBe('failed');
   });
 });

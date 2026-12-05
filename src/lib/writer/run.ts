@@ -10,6 +10,7 @@ import type { ModelPort } from '@/lib/suggest/model';
 import { UnusableAnswer } from '@/lib/suggest/prompt';
 import { TenantError, type Row, type TenantPort } from '@/lib/suggest/tenant';
 
+import { CHECK_PROMPT, checkPrompt } from './check';
 import { draftSources, readDraft, SYSTEM_PROMPT, userPrompt, type WrittenDraft } from './prompt';
 
 export const RUN_TYPE = 'writing_run';
@@ -84,18 +85,23 @@ export async function prepareDraft(
         read.push(await withText(tenant, document));
         await record('running');
       }
-      const answer = await model
-        .generate(SYSTEM_PROMPT, userPrompt(project, topic, read, request.redraft))
-        .catch(() => {
+      const ask = async (step: 'write' | 'check', system: string, user: string) => {
+        const answer = await model.generate(system, user).catch(() => {
           throw new ModelFailed();
         });
-      console.info('[write-draft] model call', {
-        topic: topic.id,
-        documents: read.length,
-        promptTokens: answer.promptTokens,
-        completionTokens: answer.completionTokens,
-      });
-      await store(tenant, topic, path, request, readDraft(answer.content), read);
+        console.info('[write-draft] model call', {
+          topic: topic.id,
+          step,
+          documents: read.length,
+          promptTokens: answer.promptTokens,
+          completionTokens: answer.completionTokens,
+        });
+        return readDraft(answer.content);
+      };
+      const input = userPrompt(project, topic, read, request.redraft);
+      const first = await ask('write', SYSTEM_PROMPT, input);
+      await record('running');
+      await store(tenant, topic, path, request, await ask('check', CHECK_PROMPT, checkPrompt(input, first)), read);
       await record('done');
     } catch (error) {
       console.error('[write-draft] failed', { topic: topic.id, kind: (error as Error).constructor.name });
