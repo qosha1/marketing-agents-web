@@ -32,6 +32,11 @@ describe('a source sentence copied', () => {
     expect(copiedSentences([list], [list])).toEqual([]);
   });
 
+  it('is not cut short at a title or month written short', () => {
+    const said = 'The measure became law in late September under outgoing Gov. Gavin Newsom of California.';
+    expect(copiedSentences([said], [said])).toEqual([{ sentence: said, original: said }]);
+  });
+
   it('is not what stands in quotation marks', () => {
     expect(found('It said “the office says the rule may apply from 1 September 2027”.')).toEqual([]);
     expect(found('It said "The office says the rule may apply from 1 September 2027. Firms get a further six months."')).toEqual([]);

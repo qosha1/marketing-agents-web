@@ -27,8 +27,22 @@ const spaced = (text: string) => ` ${words(text).map((w) => w.plain).join(' ')} 
 
 const SEGMENTER = new Intl.Segmenter('en', { granularity: 'sentence' });
 
+/** Written short before a name or number, so the full stop ends nothing. */
+const SHORT = /\b(?:Gov|Sen|Rep|Dr|Mr|Mrs|Ms|Prof|St|Lt|Gen|Jan|Feb|Aug|Sept|Sep|Oct|Nov|Dec|No|vs)\.\s*$/;
+
+/** The sentences of one line, with where each starts. */
+function split(line: string): { text: string; at: number }[] {
+  const found: { text: string; at: number }[] = [];
+  for (const { segment, index } of SEGMENTER.segment(line)) {
+    const last = found[found.length - 1];
+    if (last && SHORT.test(last.text)) last.text += segment;
+    else found.push({ text: segment, at: index });
+  }
+  return found;
+}
+
 const sentences = (text: string): string[] =>
-  text.split('\n').flatMap((line) => [...SEGMENTER.segment(line)].map((s) => s.segment.trim()).filter(Boolean));
+  text.split('\n').flatMap((line) => split(line).map((s) => s.text.trim()).filter(Boolean));
 
 /** A name, title or little joining word: there is no other way to put it. */
 const fixed = (text: string, word: Word, index: number) =>
@@ -70,7 +84,7 @@ export function copiedSentences(parts: string[], sources: string[]): Copy[] {
     const blanked = part.replace(QUOTED, (quote) => '|'.repeat(quote.length));
     return part.split('\n').reduce<{ at: number; out: Copy[] }>(
       ({ at, out }, line) => {
-        for (const { segment, index } of SEGMENTER.segment(blanked.slice(at, at + line.length))) {
+        for (const { text: segment, at: index } of split(blanked.slice(at, at + line.length))) {
           const own = words(segment).map((w) => w.plain);
           const copied = held.find(({ said, names }) => shareHeld(said, names, own) >= NEAR_WHOLE);
           if (copied) out.push({ sentence: line.slice(index, index + segment.length).trim(), original: copied.original });

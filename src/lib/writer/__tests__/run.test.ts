@@ -209,6 +209,12 @@ describe('notes, writing and checking', () => {
     expect(record(t).last_status).toBe('failed');
   });
 
+  it('keeps a capital where a rewrite takes the place of a sentence', async () => {
+    const t = copyingSetup();
+    await write(t, inTurn(NOTES, copying, JSON.stringify({ out: ['it is unclear.'] }), NOTHING_WRONG));
+    expect(t.of('draft')[0].data.blog).toBe('It is unclear.');
+  });
+
   it('asks the check once more when its fixes match nothing', async () => {
     const t = setup();
     const model = inTurn(NOTES, FIRST, fixes(['Nowhere.', 'x']), NOTHING_WRONG);

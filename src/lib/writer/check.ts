@@ -56,7 +56,11 @@ export function applyRewrites(draft: WrittenDraft, copies: Copy[], answer: strin
     throw new UnusableAnswer();
   }
   if (!Array.isArray(out)) throw new UnusableAnswer();
-  const fixes = copies.flatMap(({ sentence }, i) => (typeof out[i] === 'string' && out[i] ? [{ from: sentence, to: out[i] }] : []));
+  const capital = (from: string, to: string) => (/^\p{Lu}/u.test(from) ? to.replace(/^\p{Ll}/u, (c) => c.toUpperCase()) : to);
+  const fixes = copies.flatMap(({ sentence }, i) => {
+    const to: unknown = out[i];
+    return typeof to === 'string' && to ? [{ from: sentence, to: capital(sentence, to) }] : [];
+  });
   return applyFixes(draft, JSON.stringify({ fixes }), { mayMiss: true });
 }
 
