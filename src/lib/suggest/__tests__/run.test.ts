@@ -102,6 +102,38 @@ describe('suggesting', () => {
     expect(runRecord(t)?.last_status).toBe('done');
   });
 
+  it('does not stamp the uncited documents of an answer that was only partly usable', async () => {
+    const t = seeded();
+    t.doc(1);
+    t.doc(2);
+    t.doc(3);
+    const topics = [
+      { title: 'Real', angle: 'x', document_ids: ['d1'] },
+      { title: 'Broken', angle: 'x', document_ids: ['d2', 'd9'] },
+    ];
+    await run(t, fakeModel(() => JSON.stringify({ topics })));
+    expect(statusOf(t)).toEqual(['cited', 'new', 'new']);
+    expect(t.of('news_item').map((d) => Boolean(d.data.considered_at))).toEqual([true, false, false]);
+    const model = fakeModel();
+    await run(t, model);
+    expect(model.generate.mock.calls[0][1]).toContain('Story 2');
+    expect(model.generate.mock.calls[0][1]).toContain('Story 3');
+  });
+
+  it.each([['first'], ['last']])('says when the %s of several batches gave no topics', async (which) => {
+    const t = seeded();
+    for (let n = 1; n <= 31; n++) t.doc(n);
+    let call = 0;
+    const model = fakeModel(() => {
+      const empty = ++call === (which === 'first' ? 1 : 2);
+      return JSON.stringify({ topics: empty ? [] : [{ title: 'Real', angle: 'x', document_ids: ['d1'] }] });
+    });
+    await run(t, model);
+    expect(t.of('topic')).toHaveLength(1);
+    expect(runRecord(t)).toMatchObject({ last_status: 'partial', message: '' });
+    expect(t.of('news_item').filter((d) => !d.data.considered_at)).toHaveLength(which === 'first' ? 30 : 1);
+  });
+
   it.each([[[1, 2]], [['1', '2']], [['D1', ' d2 ']]])('reads document ids given as %j', async (ids) => {
     const t = seeded();
     t.doc(1);

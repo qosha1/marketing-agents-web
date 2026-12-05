@@ -84,6 +84,13 @@ describe('Research > Topics suggestion line', () => {
     expect(await screen.findByText('No topics found. Add the source again to try once more.')).toBeInTheDocument();
   });
 
+  it('says when only some documents gave topics', async () => {
+    window.localStorage.setItem(ACTIVE_PROJECT_KEY, '/packaging');
+    serve([runOf('/packaging', 'partial')]);
+    renderPage(<TopicsPage />);
+    expect(await screen.findByText('Some documents gave no topics. Add the source again to retry.')).toBeInTheDocument();
+  });
+
   it('says nothing when done, and never asks where there is no such record', async () => {
     serve([runOf('/packaging', 'done')], false);
     renderPage(<TopicsPage />);

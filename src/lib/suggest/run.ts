@@ -29,6 +29,9 @@ export type Prepared =
   | { status: 'off' | 'not_found' | 'forbidden' | 'queued' }
   | { status: 'started'; work: () => Promise<void> };
 
+/** How a finished pass went: `partial` and `empty` leave documents to be asked about again. */
+type Outcome = 'done' | 'partial' | 'empty';
+
 /**
  * One run per project at a time in this process. A call meanwhile leaves its
  * tenant here, and gets a pass of its own, with its own sign-in, afterwards.
@@ -59,7 +62,7 @@ export async function prepareSuggestion(deps: Deps, projectPath: string): Promis
   if (!project || project.data.kind !== 'project') return { status: 'not_found' };
   if (project.permissions && project.permissions.can_edit === false) return { status: 'forbidden' };
 
-  const record = (as: TenantPort, status: 'running' | 'done' | 'empty' | 'failed', message = '') =>
+  const record = (as: TenantPort, status: 'running' | 'failed' | Outcome, message = '') =>
     as.upsert({
       entity_type: RUN_TYPE,
       external_id: `suggest|${project.id}`,
@@ -113,7 +116,7 @@ async function pass(
   projectPath: string,
   now: () => Date,
   heartbeat: () => Promise<unknown>,
-): Promise<'done' | 'empty'> {
+): Promise<Outcome> {
   const here = { 'attr.scope_path': projectPath };
   const topics = await tenant.list('topic', here);
   const cited = new Set(topics.flatMap((t) => SOURCE_KEYS.map((k) => String(t.data[k] ?? ''))).filter(Boolean));
@@ -127,6 +130,7 @@ async function pass(
 
   const fresh = documents.filter((d) => !cited.has(urlOf(d)) && !d.data.considered_at && urlOf(d));
   let kept = 0;
+  let withoutTopics = 0;
   for (let start = 0; start < fresh.length; start += BATCH) {
     const batch = fresh.slice(start, start + BATCH);
     await heartbeat();
@@ -135,10 +139,13 @@ async function pass(
     });
     const spent = { project: project.id, documents: batch.length, promptTokens: answer.promptTokens, completionTokens: answer.completionTokens };
     console.info('[suggest-topics] model call', spent);
-    const proposals = readProposals(answer.content, batch);
-    console.info('[suggest-topics] topics kept', { project: project.id, kept: proposals.length });
+    const { proposals, dropped } = readProposals(answer.content, batch);
+    console.info('[suggest-topics] topics kept', { project: project.id, kept: proposals.length, dropped });
     // No topics: mark nothing, so adding a source again asks about these once more.
-    if (!proposals.length) continue;
+    if (!proposals.length) {
+      withoutTopics++;
+      continue;
+    }
     kept += proposals.length;
     const used = new Set<string>();
     for (const proposal of proposals) {
@@ -146,9 +153,11 @@ async function pass(
       titles.push(proposal.title);
       proposal.documents.forEach((d) => used.add(d.id));
     }
-    for (const doc of batch) await settle(tenant, doc, used.has(doc.id), now);
+    // A dropped topic may have been about any uncited document, so those are not marked.
+    for (const doc of batch) if (used.has(doc.id) || !dropped) await settle(tenant, doc, used.has(doc.id), now);
   }
-  return fresh.length && !kept ? 'empty' : 'done';
+  if (!withoutTopics) return 'done';
+  return kept ? 'partial' : 'empty';
 }
 
 async function store(tenant: TenantPort, project: Row, projectPath: string, proposal: Proposal): Promise<void> {

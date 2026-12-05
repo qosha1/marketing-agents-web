@@ -45,13 +45,15 @@ export function runLines(runs: EntityRecord[], projects: ProjectChoice[], active
     if (!project || (active && path !== active && !path.startsWith(`${active}/`))) return [];
     const status = field(run, 'last_status');
     const failed = status === 'failed' || (status === 'running' && !isRunning(run, now));
-    if (!failed && status !== 'running' && status !== 'empty') return [];
+    if (!failed && !['running', 'empty', 'partial'].includes(status)) return [];
     const reason = status === 'failed' ? field(run, 'message') : 'it stopped part-way. Add the source again.';
     const said = failed
       ? `Topics could not be suggested: ${reason}`
       : status === 'empty'
         ? 'No topics found. Add the source again to try once more.'
-        : 'Suggesting topics…';
+        : status === 'partial'
+          ? 'Some documents gave no topics. Add the source again to retry.'
+          : 'Suggesting topics…';
     return [{ path, failed, text: one ? said : `${project.label}: ${said}` }];
   });
 }
