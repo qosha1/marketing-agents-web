@@ -5,6 +5,10 @@
  * gets our own writer or a refusal, never the built-in address. Only a
  * shared-corpus production deployment falls back to that address, as before.
  * Anything that cannot be established is a refusal.
+ *
+ * `LIVE_WRITER_URL` is a live customer's writer: it takes unauthenticated posts
+ * and writes into their tenant. A development server with the setting unset once
+ * reached it (2026-10-06), so only a production build may fall back to it.
  */
 import type { ModelPort } from '@/lib/suggest/model';
 import { keepsDocumentsPerProject, type TypeDef } from '@/lib/suggest/tenant';

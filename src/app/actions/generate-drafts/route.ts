@@ -121,41 +121,14 @@ import {
 import { APPROVAL_TRIGGER, GENERATE_BUTTON_TRIGGER } from '@/lib/draft-origin';
 import { claimGenerateRun, releaseGenerateClaim } from '@/lib/generate-claim';
 import { recordScopePath, SCOPE_PATH_ATTR } from '@/lib/scope';
+import { contentModel } from '@/lib/suggest/model';
+import { tenantAs } from '@/lib/suggest/tenant';
 import { tenantFetch } from '@/lib/tenant-fetch';
 import { resolveTopicGate } from '@/lib/topic-gate';
+import { chooseWriter } from '@/lib/writer/choose';
+import { writeOurselves } from '@/lib/writer/answer';
 
 export const dynamic = 'force-dynamic';
-
-const DEFAULT_WEBHOOK_URL =
-  'https://debugg.app.n8n.cloud/webhook/ogmc-generate-drafts-7h3k9x2q';
-
-/**
- * The webhook to relay to, or `null` for "there isn't one and I will not guess".
- *
- * THE FALLBACK USED TO BE UNCONDITIONAL, AND IT COST A CUSTOMER A JUNK DRAFT.
- * `DEFAULT_WEBHOOK_URL` is the LIVE OGMC writer: it accepts unauthenticated
- * POSTs, spends real LLM budget, and upserts into the real tenant at whatever
- * `scope_path` it is handed. The offline local stack sets five environment
- * variables on `pnpm dev` and `N8N_WRITER_WEBHOOK_URL` is not one of them (it is
- * exported by `tenant-starter/local-stack/stack.sh`, a different repo), so a dev
- * server reached this line with the variable unset — and on 2026-10-06
- * approving a topic that existed only on a laptop relayed the production writer
- * and put a draft into the customer's `/ogmc` queue. Nobody typed a URL wrong;
- * the default simply was production.
- *
- * SO THE DEFAULT IS NOW EARNED, NOT ASSUMED. Only a production build may fall
- * back to it. Everywhere else — `next dev`, a test runner, any harness — an
- * unset variable is a refusal, which is loud, local, and costs nothing.
- * `NODE_ENV` is the discriminator because it is the one the RUNTIME sets rather
- * than the one a config file hopes for: the tenant image runs `next build` then
- * `next start`, so it is 'production' there and 'development'/'test' in every
- * place that must not reach OGMC.
- */
-function writerWebhookUrl(): string | null {
-  const configured = (process.env.N8N_WRITER_WEBHOOK_URL || '').trim();
-  if (configured) return configured;
-  return process.env.NODE_ENV === 'production' ? DEFAULT_WEBHOOK_URL : null;
-}
 
 /**
  * The `trigger` this route is willing to relay, from what the caller claims.
@@ -209,23 +182,25 @@ async function resolveCaller(auth: string): Promise<string | undefined> {
 }
 
 export async function POST(request: Request) {
-  const webhookUrl = writerWebhookUrl();
-  if (!webhookUrl) {
-    // BEFORE the gate reads and before anything is claimed: there is nowhere to
-    // relay to, so every step after this is wasted and the honest answer is that
-    // this deployment has no writer configured.
-    console.error('[generate-drafts] N8N_WRITER_WEBHOOK_URL is unset outside production — refusing to relay');
-    return NextResponse.json(
-      { error: 'No writer webhook is configured for this environment.' },
-      { status: 503 },
-    );
+  // BEFORE the gate reads and before anything is claimed: a deployment with no
+  // writer, or one where which writer cannot be told, goes no further.
+  const auth = request.headers.get('authorization');
+  const writer = await chooseWriter({
+    webhook: process.env.N8N_WRITER_WEBHOOK_URL,
+    production: process.env.NODE_ENV === 'production',
+    model: contentModel(),
+    auth,
+    types: () => tenantAs(auth!).types(),
+  });
+  if (writer.kind === 'refuse') {
+    console.error('[generate-drafts] no writer for this request', { status: writer.status });
+    return NextResponse.json({ error: writer.error }, { status: writer.status });
   }
 
   // The gate is a tenant READ, and this handler has no session of its own, so it
   // borrows the caller's — the same shape /actions/translate-draft uses. A call
   // with no bearer cannot be checked, and an unchecked call is the thing this
   // route exists to stop, so it is refused rather than relayed.
-  const auth = request.headers.get('authorization');
   if (!auth) {
     return NextResponse.json({ error: 'Not signed in.' }, { status: 401 });
   }
@@ -289,6 +264,12 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: gate.message, reason: gate.reason }, { status: 403 });
   }
 
+  // OUR WRITER (startsim-ho9us) takes only the topic's id: what it writes from,
+  // and where, is read from the tenant. It keeps its own one-run-per-topic lock.
+  if (writer.kind === 'own') {
+    return writeOurselves(writer.model, auth, { topicId: topicRef, trigger, triggeredBy: await resolveCaller(auth) });
+  }
+
   // AFTER the gate, never before: once the drafts have landed, "this topic
   // already has drafts" is the truer answer and must not be masked by "a run is
   // in flight". Claimed BEFORE the relay, so two presses race the same entry
@@ -326,7 +307,7 @@ export async function POST(request: Request) {
   const scopePath = recordScopePath(topic.data);
 
   try {
-    const res = await fetch(webhookUrl, {
+    const res = await fetch(writer.url, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
