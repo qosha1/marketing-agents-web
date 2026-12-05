@@ -106,7 +106,7 @@ import {
   TOPIC_REVIEW_CONFIG,
 } from '@/lib/review-vocabulary';
 
-const PAGE_SIZE = 20; // matches DRF PageNumberPagination's default page size
+const PAGE_SIZE = 20; // sent with each paged request; the tenant's default is larger
 const DRAFT_TYPE_KEY = 'draft';
 const STATUS_ATTR = 'status';
 // The content spine's title/subtitle/angle are folded into the stacked Title
@@ -448,7 +448,7 @@ export default function TypeRecordsPage() {
   // the (bounded) full set once and filter + paginate client-side.
   const pagedQuery = useQuery({
     queryKey: ['entities', typeKey, page],
-    queryFn: () => listEntities(typeKey, page),
+    queryFn: () => listEntities(typeKey, page, { page_size: String(PAGE_SIZE) }),
     enabled: !!type && !needAll,
   });
   const allQuery = useQuery({
