@@ -5,7 +5,8 @@
  * (bd startsim-pwdbi). The existing `source` entity: name, type, domain, tier,
  * active. Add source opens the shared create form; the On / Off cell flips active.
  */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { BaseDialog, Button, UnifiedTable, notify, type ColumnConfig } from '@startsimpli/ui';
 import { Plus } from 'lucide-react';
@@ -22,6 +23,7 @@ import { isCollected } from '@/lib/research/sources';
 import { isServiceOwner } from '@/lib/draft-origin';
 import { agoText } from '@/lib/research/topics';
 import { tablePaging, tableSorting, useResearchList } from '@/lib/research/use-list';
+import { switchProject } from '@/lib/use-active-project';
 
 const str = (v: unknown) => (v == null ? '' : String(v));
 const isOn = (s: EntityRecord) => readData(s.data, 'active') === true || readData(s.data, 'active') === 'true';
@@ -42,6 +44,14 @@ function NameCell({ source }: { source: EntityRecord }) {
 
 export default function ResearchSettingsPage() {
   const qc = useQueryClient();
+  const router = useRouter();
+  // A project's "Manage sources" link names the project: arriving selects it.
+  const arriving = useSearchParams().get('project');
+  useEffect(() => {
+    if (!arriving) return;
+    switchProject(qc, arriving);
+    router.replace('/research/settings');
+  }, [arriving, qc, router]);
   const [adding, setAdding] = useState(false);
   const [type, setType] = useState('');
   const [active, setActive] = useState<NonNullable<SourceQuery['active']>>('all');

@@ -147,6 +147,7 @@ export function AddSourceForm({ type, onSaved, onCancel }: Props) {
           <AttributeField key={a.name} attr={a} value={values[a.name]} onChange={(v) => setValues((prev) => ({ ...prev, [a.name]: v }))} />
         ))}
       </div>
+      {scopes.isError ? <p className="text-xs text-error-600">Could not load your projects. Close this and try again.</p> : null}
       <div className="flex justify-end gap-2 border-t border-gray-100 pt-4">
         <Button type="button" variant="outline" onClick={onCancel} disabled={saving}>Cancel</Button>
         <Button type="submit" disabled={saving || !scopes.data}>{saving ? 'Adding…' : 'Add source'}</Button>

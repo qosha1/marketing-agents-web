@@ -11,10 +11,15 @@ import { page, renderPage } from '@/lib/research/__tests__/page-harness';
 import { record } from '@/lib/research/__tests__/fixtures';
 import { ACTIVE_PROJECT_KEY } from '@/lib/project-scope';
 
+// One router object across renders, as Next gives.
+const nav = vi.hoisted(() => {
+  const replace = vi.fn();
+  return { query: '', replace, router: { push: vi.fn(), replace } };
+});
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+  useRouter: () => nav.router,
   usePathname: () => '/research/settings',
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => new URLSearchParams(nav.query),
 }));
 const api = vi.hoisted(() => ({ listEntities: vi.fn(), listTypes: vi.fn(), updateEntity: vi.fn(), createEntity: vi.fn() }));
 vi.mock('@/lib/foundry-api', () => api);
@@ -64,6 +69,7 @@ beforeEach(() => {
     },
   });
   vi.clearAllMocks();
+  nav.query = '';
   sources = page([record('s1', 'source', { domain: 'old.example' }, { name: 'Old Wire' })]);
   api.listEntities.mockImplementation(async (type: string) => (type === 'scope' ? projects : type === 'source' ? sources : page([])));
   api.createEntity.mockResolvedValue({ id: 'new-source' });
@@ -156,6 +162,16 @@ describe('a tenant where sources belong to a project', () => {
     expect(notify.error).not.toHaveBeenCalled();
   });
 
+  it('says why saving is not possible when the projects cannot be loaded', async () => {
+    serve(SCOPED);
+    api.listEntities.mockImplementation(async (type: string) => {
+      if (type === 'scope') throw new Error('offline');
+      return type === 'source' ? sources : page([]);
+    });
+    await openForm();
+    expect(await screen.findByText('Could not load your projects. Close this and try again.')).toBeInTheDocument();
+  });
+
   it('keeps saying in the list how the last read went', async () => {
     serve(SCOPED);
     sources = page([
@@ -165,5 +181,34 @@ describe('a tenant where sources belong to a project', () => {
     renderPage(<SettingsPage />);
     expect(await screen.findByText('Not readable: This address cannot be read.')).toBeInTheDocument();
     expect(screen.getByText('Readable')).toBeInTheDocument();
+  });
+});
+
+describe("arriving from a project's Manage sources link", () => {
+  it('selects that project, so the list, count and form follow it', async () => {
+    nav.query = 'project=%2Fnewsletter';
+    serve(SCOPED);
+    // The real client reads the active project when it sends; a slow answer is
+    // what the page has in flight when the project is applied.
+    api.listEntities.mockImplementation(async (type: string) => {
+      if (type === 'scope') return projects;
+      const sent = window.localStorage.getItem(ACTIVE_PROJECT_KEY);
+      await new Promise((r) => setTimeout(r, 30));
+      if (type !== 'source') return page([]);
+      return sent === '/newsletter' ? page([]) : sources;
+    });
+    renderPage(<SettingsPage />);
+
+    await waitFor(() => expect(window.localStorage.getItem(ACTIVE_PROJECT_KEY)).toBe('/newsletter'));
+    expect(await screen.findByText('0 sources configured')).toBeInTheDocument();
+    await new Promise((r) => setTimeout(r, 80));
+    expect(screen.queryByText('Old Wire')).toBeNull();
+    // Dropped from the address, so a later choice in the switcher survives a reload.
+    expect(nav.replace).toHaveBeenCalledWith('/research/settings');
+
+    // The empty list offers the same action again; either opens the one form.
+    fireEvent.click(screen.getAllByRole('button', { name: 'Add source' })[0]);
+    await screen.findByLabelText(/^Name/);
+    await waitFor(() => expect(screen.queryByLabelText(/^Project/)).toBeNull());
   });
 });
