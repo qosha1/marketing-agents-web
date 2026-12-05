@@ -11,7 +11,7 @@ export const SYSTEM_PROMPT = [
   'Keep who reported it and how sure they were, in the angle: what someone said, found or proposes is never stated as settled fact.',
   'Never describe the piece to be written or what an article covers, implies or observed, and say nothing about the reader or what to do. A thin article gets a plainer angle, never a padded one.',
   'You see all there is of each article. Every word of a title or angle must be in or follow directly from that text: add no facts, advice, lists, benefits, dates or numbers.',
-  'Answer with JSON only: {"topics":[{"title":string,"angle":string,"document_ids":[1 to 3 article ids]}]}.',
+  'Answer with JSON only: {"topics":[{"title":string,"angle":string,"document_ids":[1 to 3 article "id" strings, such as "d1"]}]}.',
   'An empty list is a correct answer when nothing fits.',
 ].join('\n');
 
@@ -42,7 +42,13 @@ export interface Proposal {
 
 export class UnusableAnswer extends Error {}
 
-/** A topic is dropped unless it has a title and every id is one that was sent. */
+/** The model also answers `1` or `"1"` for the article sent as `d1`. */
+const articleId = (id: unknown) => String(id).trim().toLowerCase().replace(/^(?=\d+$)/, 'd');
+
+/**
+ * A topic is dropped unless it has a title and every id is one that was sent.
+ * Topics proposed and none usable is a broken answer, not an empty one.
+ */
 export function readProposals(content: string, sent: Row[]): Proposal[] {
   let topics: unknown;
   try {
@@ -52,11 +58,13 @@ export function readProposals(content: string, sent: Row[]): Proposal[] {
   }
   if (!Array.isArray(topics)) throw new UnusableAnswer();
   const byId = new Map(sent.map((d, i) => [`d${i + 1}`, d]));
-  return topics.flatMap((raw) => {
+  const usable = topics.flatMap((raw) => {
     const topic = (raw ?? {}) as { title?: unknown; angle?: unknown; document_ids?: unknown };
-    const ids = Array.isArray(topic.document_ids) ? [...new Set(topic.document_ids.map(String))] : [];
+    const ids = Array.isArray(topic.document_ids) ? [...new Set(topic.document_ids.map(articleId))] : [];
     const documents = ids.map((id) => byId.get(id));
     if (!text(topic.title) || ids.length < 1 || ids.length > 3 || documents.some((d) => !d)) return [];
     return [{ title: text(topic.title), angle: text(topic.angle), documents: documents as Row[] }];
   });
+  if (topics.length && !usable.length) throw new UnusableAnswer();
+  return usable;
 }

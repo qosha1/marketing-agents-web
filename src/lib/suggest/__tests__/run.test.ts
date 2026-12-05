@@ -90,12 +90,36 @@ describe('suggesting', () => {
     expect(runRecord(t)).toMatchObject({ last_status: 'done', message: '', scope_path: PROJECT });
   });
 
-  it('drops a topic that cites a document it was not sent', async () => {
+  it('drops a topic that cites a document it was not sent, and keeps the rest', async () => {
     const t = seeded();
     t.doc(1);
-    await run(t, fakeModel(() => JSON.stringify({ topics: [{ title: 'Made up', angle: 'x', document_ids: ['d1', 'd9'] }] })));
-    expect(t.of('topic')).toHaveLength(0);
-    expect(runRecord(t)?.last_status).toBe('empty');
+    const topics = [
+      { title: 'Made up', angle: 'x', document_ids: ['d1', 'd9'] },
+      { title: 'Real', angle: 'x', document_ids: ['d1'] },
+    ];
+    await run(t, fakeModel(() => JSON.stringify({ topics })));
+    expect(t.of('topic').map((r) => r.data.title)).toEqual(['Real']);
+    expect(runRecord(t)?.last_status).toBe('done');
+  });
+
+  it.each([[[1, 2]], [['1', '2']], [['D1', ' d2 ']]])('reads document ids given as %j', async (ids) => {
+    const t = seeded();
+    t.doc(1);
+    t.doc(2);
+    await run(t, fakeModel(() => JSON.stringify({ topics: [{ title: 'Both', angle: 'x', document_ids: ids }] })));
+    expect(t.of('topic')[0]?.data).toMatchObject({ source_1: 'https://feed.example/1', source_2: 'https://feed.example/2' });
+  });
+
+  it.each([
+    ['cite nothing that was sent', [{ title: 'Made up', angle: 'x', document_ids: ['d9'] }]],
+    ['have no title', [{ angle: 'x', document_ids: ['d1'] }]],
+  ])('an answer whose topics all %s is a failed run that marks nothing', async (_why, topics) => {
+    const t = seeded();
+    t.doc(1);
+    await run(t, fakeModel(() => JSON.stringify({ topics })));
+    expect(runRecord(t)).toMatchObject({ last_status: 'failed', message: 'The writing model sent back something that could not be used.' });
+    expect(statusOf(t)).toEqual(['new']);
+    expect(t.of('news_item')[0].data.considered_at).toBeUndefined();
   });
 
   it('an answer with no topics marks nothing, says so, and is asked again next time', async () => {
