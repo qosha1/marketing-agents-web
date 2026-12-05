@@ -73,7 +73,7 @@ export interface WrittenDraft {
  * The blog's own first sentence. A model asked to squeeze the facts into one line
  * of its own got them wrong (startsim-ho9us), so no separate one is asked for.
  */
-function firstSentence(blog: string): string {
+export function firstSentence(blog: string): string {
   const paragraph = blog.split('\n').map((line) => line.trim()).find((line) => /[.!?]["”’)]?$/.test(line)) ?? blog;
   const [first] = new Intl.Segmenter('en', { granularity: 'sentence' }).segment(paragraph);
   return first?.segment.trim() ?? '';

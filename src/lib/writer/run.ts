@@ -10,13 +10,13 @@ import type { ModelPort } from '@/lib/suggest/model';
 import { UnusableAnswer } from '@/lib/suggest/prompt';
 import { TenantError, type Row, type TenantPort } from '@/lib/suggest/tenant';
 
-import { CHECK_PROMPT, checkPrompt, copiedFrom, REWORD_PROMPT } from './check';
+import { applyFixes, CHECK_PROMPT, checkPrompt, copiedFrom, REWORD_PROMPT } from './check';
 import { draftSources, readDraft, sourceTexts, SYSTEM_PROMPT, userPrompt, type WrittenDraft } from './prompt';
 
 export const RUN_TYPE = 'writing_run';
 const SOURCE_KEYS = ['source_1', 'source_2', 'source_3'];
 /** A small model does not improve for being asked more often than this. */
-const ROUNDS = 2;
+const REWORDS = 2;
 
 export interface DraftRequest {
   topicId: string;
@@ -98,20 +98,18 @@ export async function prepareDraft(
           promptTokens: answer.promptTokens,
           completionTokens: answer.completionTokens,
         });
-        return readDraft(answer.content);
+        return answer.content;
       };
       const input = userPrompt(project, topic, read, request.redraft);
       const sources = sourceTexts(read);
-      let draft = await ask('write', SYSTEM_PROMPT, input);
-      // A rewording can shift what is claimed, so a check always follows one.
-      for (let round = 0; round < ROUNDS; round += 1) {
+      let draft = readDraft(await ask('write', SYSTEM_PROMPT, input));
+      for (let tries = 0; tries < REWORDS && copiedFrom(draft, sources).length > 0; tries += 1) {
         await record('running');
-        const copied = copiedFrom(draft, sources).length > 0;
-        if (round > 0 && !copied) break;
-        if (copied) draft = await ask('reword', REWORD_PROMPT, checkPrompt(input, draft, sources));
-        await record('running');
-        draft = await ask('check', CHECK_PROMPT, checkPrompt(input, draft, sources));
+        draft = readDraft(await ask('reword', REWORD_PROMPT, checkPrompt(input, draft, sources)));
       }
+      // Last, so no rewording goes unchecked; it only mends, so the rewording stays.
+      await record('running');
+      draft = applyFixes(draft, await ask('check', CHECK_PROMPT, checkPrompt(input, draft, sources)));
       await store(tenant, topic, path, request, draft, read);
       await record('done');
     } catch (error) {

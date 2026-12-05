@@ -1,9 +1,11 @@
 /** The second look at a draft, against the same input, before anything is stored. Pure. */
+import { UnusableAnswer } from '@/lib/suggest/prompt';
+
 import { copiedRuns, misquotes } from './copied';
-import { SYSTEM_PROMPT, type WrittenDraft } from './prompt';
+import { firstSentence, SYSTEM_PROMPT, type WrittenDraft } from './prompt';
 
 export const CHECK_PROMPT = [
-  'You check a draft against the input it was written from, and return it corrected.',
+  'You check a draft against the input it was written from. You do not rewrite it: you list only what is wrong.',
   'The draft was written under these rules:',
   SYSTEM_PROMPT,
   'Go through the title, blog and LinkedIn post one sentence at a time. For each, find the words in the sources or the note that support it.',
@@ -14,9 +16,9 @@ export const CHECK_PROMPT = [
   'Check the verbs: what someone said, reported or proposed was not found, shown or decided.',
   'Remove any sentence about the input or about what a source leaves unsaid unless the source says that itself. Fix doubled words, and do not tack the same attribution on sentence after sentence.',
   'Then take the LinkedIn post again: for every figure or finding they keep, look for any caveat in the sources that limits it, and either add that caveat or remove the figure or finding.',
-  'Keep the draft in its own words and the BRIEF\'s voice: never fix a sentence by copying the source\'s. Where COPIED lists a phrase, say it another way or quote it exactly and say whose words it is. Where NOT A QUOTE lists one, drop the quotation marks and say it in your own words.',
-  'Fix or remove whatever fails. Add nothing new and leave what passes as it is.',
-  'Answer with the whole draft in the same JSON shape.',
+  'Where NOT A QUOTE lists a phrase, that is wrong too.',
+  'Sentences that pass are not listed, however close or far they are from the source\'s wording.',
+  'Answer with JSON only: {"fixes":[{"from":string,"to":string}]}. "from" is copied letter for letter from the draft. "to" replaces it, in your own words and not the source\'s sentence, or is empty to remove it. Nothing wrong means {"fixes":[]}.',
 ].join('\n');
 
 export const REWORD_PROMPT = [
@@ -42,4 +44,30 @@ export function checkPrompt(input: string, draft: WrittenDraft, sources: string[
     ...listed('COPIED', copiedFrom(draft, sources)),
     ...listed('NOT A QUOTE', parts.flatMap((part) => misquotes(part, sources))),
   ].join('\n');
+}
+
+/**
+ * The check's fixes, applied here so that what passed keeps its wording. A fix
+ * that matches nothing means a claim was flagged and cannot be mended: unusable.
+ */
+export function applyFixes(draft: WrittenDraft, answer: string): WrittenDraft {
+  let fixes: unknown;
+  try {
+    fixes = (JSON.parse(answer) as { fixes?: unknown } | null)?.fixes;
+  } catch {
+    throw new UnusableAnswer();
+  }
+  if (!Array.isArray(fixes)) throw new UnusableAnswer();
+  const parts = { title: draft.title, blog: draft.blog, linkedin: draft.linkedin };
+  const names = ['title', 'blog', 'linkedin'] as const;
+  for (const fix of fixes as { from?: unknown; to?: unknown }[]) {
+    const { from, to } = fix ?? {};
+    if (typeof from !== 'string' || !from || typeof to !== 'string') throw new UnusableAnswer();
+    const holding = names.filter((name) => parts[name].includes(from));
+    // Already mended by an earlier fix of the same words is no failure.
+    if (!holding.length && !names.some((name) => to && parts[name].includes(to))) throw new UnusableAnswer();
+    for (const name of holding) parts[name] = parts[name].split(from).join(to).replace(/ {2,}/g, ' ').trim();
+  }
+  if (!parts.title || !parts.blog || !parts.linkedin) throw new UnusableAnswer();
+  return { ...draft, ...parts, metaDescription: firstSentence(parts.blog) };
 }
