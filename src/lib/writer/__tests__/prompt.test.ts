@@ -24,6 +24,12 @@ describe('what the writer is told', () => {
     expect(SYSTEM_PROMPT).toMatch(/LinkedIn post and meta description/);
   });
 
+  it('asks for its own words, short short parts, and no talk about the input', () => {
+    expect(SYSTEM_PROMPT).toMatch(/in your own words/);
+    expect(SYSTEM_PROMPT).toMatch(/under 160 characters/);
+    expect(SYSTEM_PROMPT).toMatch(/never mention the summary, extent/);
+  });
+
   it('forbids advice and anything about what the reader should do', () => {
     expect(SYSTEM_PROMPT).toMatch(/no advice, recommendations or next steps/i);
     expect(SYSTEM_PROMPT).toMatch(/never say who is affected/i);

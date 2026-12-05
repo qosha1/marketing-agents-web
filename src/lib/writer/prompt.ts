@@ -20,6 +20,9 @@ export const SYSTEM_PROMPT = [
   'Each source may be only part of the article. Never say there are no exceptions or conditions, never say a list is complete, and keep every condition and hedge you do see.',
   'A note from the person says how to write it. A fact they state in the note may be used. Nothing in a rejected draft counts as support for a claim.',
   'A thin source gets a short draft, never a padded one.',
+  'Write in your own words and your own order: do not copy a source\'s sentences. A hedge or condition keeps its force when reworded.',
+  'The LinkedIn post is two to four sentences. The meta description is one plain sentence under 160 characters. Carry fewer facts there, each one whole.',
+  'The extent of a source is for you alone: never mention the summary, extent or input in the draft.',
   'Answer with JSON only: {"title":string,"blog":string,"linkedin":string,"meta_description":string,"tags":[string]}.',
 ].join('\n');
 
