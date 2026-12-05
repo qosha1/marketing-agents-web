@@ -105,3 +105,29 @@ describe('Research > one topic', () => {
     expect(push).not.toHaveBeenCalled();
   });
 });
+
+describe('Research > one topic: how writing the draft ended (startsim-ho9us)', () => {
+  const run = (last_status: string, extra: Record<string, unknown> = {}) =>
+    record('r1', 'writing_run', { topic_ref: 't1', last_status, message: '', heartbeat_at: new Date().toISOString(), ...extra });
+  const withRun = (r: ReturnType<typeof run>) => {
+    api.listTypes.mockResolvedValue(page([TOPIC_TYPE, NEWS_TYPE, { ...NEWS_TYPE, key: 'writing_run' }] as never));
+    api.listEntities.mockImplementation(async (type: string) => page(type === 'writing_run' ? [r] : [DOC]));
+  };
+
+  it.each([
+    [run('failed', { message: 'The writing model did not answer.' }), /could not be written: The writing model did not answer\./],
+    [run('running', { heartbeat_at: '2026-01-01T00:00:00Z' }), /could not be written: it stopped part-way/],
+    [run('running'), /Writing the draft from these documents/],
+  ])('says what the stored run says', async (r, said) => {
+    withRun(r);
+    renderPage(<TopicPage />);
+    expect(await screen.findByText(said)).toBeInTheDocument();
+  });
+
+  it('says nothing for a finished run', async () => {
+    withRun(run('done'));
+    renderPage(<TopicPage />);
+    await screen.findByText('Documents in this topic');
+    expect(screen.queryByText(/draft could not be written|Writing the draft/)).toBeNull();
+  });
+});

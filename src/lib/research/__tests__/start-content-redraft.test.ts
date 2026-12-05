@@ -47,3 +47,12 @@ describe('Start content after a rejection', () => {
     expect(polls).toBe(3);
   });
 });
+
+describe('waiting for a draft that will not come', () => {
+  it('stops as soon as the run is known to have failed', async () => {
+    const fetch = vi.fn(async () => []);
+    const found = await waitForDraft(topic, fetch, { sleep: async () => undefined, gaveUp: async () => fetch.mock.calls.length >= 2 });
+    expect(found).toBeNull();
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+});

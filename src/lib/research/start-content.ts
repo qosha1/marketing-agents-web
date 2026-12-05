@@ -98,7 +98,7 @@ export async function startContent(
 export async function waitForDraft(
   topic: EntityRecord,
   fetchDrafts: StartContentDeps['fetchDrafts'],
-  opts: { intervalMs?: number; windowMs?: number; sleep?: (ms: number) => Promise<void>; now?: () => number; seen?: string[] } = {},
+  opts: { intervalMs?: number; windowMs?: number; sleep?: (ms: number) => Promise<void>; now?: () => number; seen?: string[]; gaveUp?: () => Promise<boolean> } = {},
 ): Promise<EntityRecord | null> {
   const { intervalMs = GENERATE_POLL_MS / 2, windowMs = GENERATE_WINDOW_MS, now = Date.now } = opts;
   const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
@@ -111,7 +111,7 @@ export async function waitForDraft(
       // A failed poll is not a verdict; the window decides.
     }
     if (drafts.length > 0) return newestDraft(drafts);
-    if (now() >= until) return null;
+    if (now() >= until || (await opts.gaveUp?.().catch(() => false))) return null;
     await sleep(intervalMs);
   }
 }

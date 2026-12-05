@@ -8,16 +8,18 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, notify } from '@startsimpli/ui';
 import { PenLine } from 'lucide-react';
 
 import { ResearchHead, plural } from '@/components/research/page-head';
+import { WritingLine, writingRunKey } from '@/components/research/writing-line';
 import { getEntity, listEntities, listTypes, type EntityRecord } from '@/lib/foundry-api';
 import { humanizeChoice, readData } from '@/lib/board';
 import { endGenerateRun } from '@/lib/generate-run';
 import { contentHref, startContent, waitForDraft } from '@/lib/research/start-content';
 import { documentLine, documentSpan, excerptOf, formatDay, topicSourceUrls, topicTitle } from '@/lib/research/topics';
+import { latestRun, writingLine, WRITING_RUN_TYPE } from '@/lib/research/writing';
 import { draftStatus, draftTitle, fetchTopicDrafts } from '@/lib/topic-drafts';
 
 const str = (v: unknown) => (v == null ? '' : String(v));
@@ -36,6 +38,8 @@ export default function ResearchTopicPage() {
 
   const topicQuery = useQuery({ queryKey: ['research', 'topic', topicId], queryFn: () => getEntity(topicId), retry: 1 });
   const typesQuery = useQuery({ queryKey: ['types'], queryFn: () => listTypes() });
+  const queryClient = useQueryClient();
+  const declared = Boolean(typesQuery.data?.results.some((t) => t.key === WRITING_RUN_TYPE));
   const topic = topicQuery.data ?? null;
   const urls = topic ? topicSourceUrls(topic) : [];
 
@@ -79,9 +83,16 @@ export default function ResearchTopicPage() {
       let result = await startContent(topic, type);
       if (result.state === 'writing') {
         setPhase('writing');
-        const draft = await waitForDraft(topic, (t) => fetchTopicDrafts(t), { seen: result.seen });
+        const failed = async () => declared && writingLine(await latestRun(topicId))?.failed === true;
+        const draft = await waitForDraft(topic, (t) => fetchTopicDrafts(t), { seen: result.seen, gaveUp: failed });
         if (!draft) {
           endGenerateRun(topic.id, 'no_response');
+          if (await failed()) {
+            // The line under the heading says why.
+            await queryClient.invalidateQueries({ queryKey: writingRunKey(topicId) });
+            if (alive.current) setPhase('idle');
+            return;
+          }
           throw new Error('the writer has not answered yet. Try again in a moment');
         }
         endGenerateRun(topic.id, 'drafts_arrived');
@@ -110,9 +121,7 @@ export default function ResearchTopicPage() {
           </Button>
         }
       />
-      {phase === 'writing' ? (
-        <p className="text-sm text-neutral-500">Writing the draft from these documents. It opens here when it is ready (about 2 minutes).</p>
-      ) : null}
+      <WritingLine topicId={topicId} declared={declared} waiting={phase === 'writing'} />
 
       <section className="space-y-2.5">
         <h2 className="text-xs font-semibold uppercase tracking-wide text-neutral-600">Documents in this topic</h2>
