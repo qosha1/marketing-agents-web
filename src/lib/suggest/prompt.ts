@@ -49,7 +49,7 @@ const articleId = (id: unknown) => String(id).trim().toLowerCase().replace(/^(?=
  * A topic is dropped unless it has a title and every id is one that was sent.
  * Topics proposed and none usable is a broken answer, not an empty one.
  */
-export function readProposals(content: string, sent: Row[]): Proposal[] {
+export function readProposals(content: string, sent: Row[]): { proposals: Proposal[]; dropped: number } {
   let topics: unknown;
   try {
     topics = (JSON.parse(content) as { topics?: unknown }).topics;
@@ -66,5 +66,5 @@ export function readProposals(content: string, sent: Row[]): Proposal[] {
     return [{ title: text(topic.title), angle: text(topic.angle), documents: documents as Row[] }];
   });
   if (topics.length && !usable.length) throw new UnusableAnswer();
-  return usable;
+  return { proposals: usable, dropped: topics.length - usable.length };
 }
