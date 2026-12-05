@@ -156,6 +156,30 @@ describe('a tenant where sources belong to a project', () => {
     await waitFor(() => expect(notify.error).toHaveBeenCalledWith('Source saved, but it could not be read: The address took too long to answer.'));
   });
 
+  // What a 500 with an error page gives the client: the whole page as the message.
+  const crashed = (status: number) => new ApiException('FileNotFoundError at /api/v1/sources/x/collect/\nTraceback (most recent call last): …', { status });
+  const PLAIN = 'The server had a problem. Try again in a moment.';
+
+  it.each([500, 502])('says a plain sentence, never the error page, when collecting answers %i', async (status) => {
+    serve(SCOPED, { collect: crashed(status) });
+    await openForm();
+    choose('/packaging');
+    submitForm();
+    await waitFor(() => expect(notify.error).toHaveBeenCalledWith(`Source saved, but it could not be read: ${PLAIN}`));
+    expect(JSON.stringify(notify.error.mock.calls)).not.toMatch(/Traceback/);
+  });
+
+  it('does the same when checking the address or adding the source fails on the server', async () => {
+    serve(SCOPED, { check: crashed(500) });
+    api.createEntity.mockRejectedValue(crashed(500));
+    await openForm();
+    await waitFor(() => expect(notify.error).toHaveBeenCalledWith(`Could not check the address: ${PLAIN}`));
+    choose('/packaging');
+    submitForm();
+    await waitFor(() => expect(notify.error).toHaveBeenCalledWith(`Could not add the source: ${PLAIN}`));
+    expect(JSON.stringify(notify.error.mock.calls)).not.toMatch(/Traceback/);
+  });
+
   it('still saves where the server has no check yet', async () => {
     serve(SCOPED, { check: new ApiException('Not found', { status: 404 }), collect: new ApiException('Not found', { status: 404 }) });
     await openForm();
