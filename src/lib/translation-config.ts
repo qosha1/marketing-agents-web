@@ -130,11 +130,18 @@ export function tenantApiBase(env: Env): string {
  * route. This only decides what an unset variable means for THIS app.
  */
 export function translationEnv(env: Env): Env {
+  // The one writing model (CONTENT_MODEL, on OpenAI) also translates unless
+  // TRANSLATION_MODEL says otherwise, and needs no second setting to be allowed.
+  const writing =
+    !env.TRANSLATION_MODEL && (env.TRANSLATION_PROVIDER ?? DEFAULT_PROVIDER) === DEFAULT_PROVIDER
+      ? env.CONTENT_MODEL?.trim()
+      : undefined;
   return {
     ...env,
     TRANSLATION_POSTURE: env.TRANSLATION_POSTURE ?? DEFAULT_POSTURE,
     TRANSLATION_PROVIDER: env.TRANSLATION_PROVIDER ?? DEFAULT_PROVIDER,
-    TRANSLATION_MODEL: env.TRANSLATION_MODEL ?? DEFAULT_MODEL,
-    TRANSLATION_ALLOWED_MODELS: env.TRANSLATION_ALLOWED_MODELS ?? DEFAULT_ALLOWED_MODELS,
+    TRANSLATION_MODEL: env.TRANSLATION_MODEL ?? (writing || DEFAULT_MODEL),
+    TRANSLATION_ALLOWED_MODELS:
+      env.TRANSLATION_ALLOWED_MODELS ?? (writing ? `${DEFAULT_ALLOWED_MODELS},${writing}` : DEFAULT_ALLOWED_MODELS),
   };
 }

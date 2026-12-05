@@ -13,7 +13,7 @@ import { createHash } from 'node:crypto';
 
 import type { ModelPort } from './model';
 import { SYSTEM_PROMPT, UnusableAnswer, readProposals, userPrompt, type Proposal } from './prompt';
-import { TenantError, type Row, type TenantPort } from './tenant';
+import { keepsDocumentsPerProject, TenantError, type Row, type TenantPort } from './tenant';
 
 export const RUN_TYPE = 'suggestion_run';
 const BATCH = 30;
@@ -55,8 +55,7 @@ export async function prepareSuggestion(deps: Deps, projectPath: string): Promis
   const now = deps.now ?? (() => new Date());
 
   const types = await tenant.types();
-  const perProject = types.find((t) => t.key === 'news_item')?.config?.scope?.path_attribute;
-  if (!perProject || !types.some((t) => t.key === RUN_TYPE)) return { status: 'off' };
+  if (!keepsDocumentsPerProject(types) || !types.some((t) => t.key === RUN_TYPE)) return { status: 'off' };
 
   const [project] = await tenant.list('scope', { 'attr.path': projectPath });
   if (!project || project.data.kind !== 'project') return { status: 'not_found' };

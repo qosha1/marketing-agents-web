@@ -20,13 +20,15 @@ Ports: `DEMO_PORT_GATEWAY`, `_DEVAUTH`, `_TENANT`, `_FRONTEND`, `_WRITER` (4410-
 
 - Real: projects, source settings, research lists, topic pages, content review, comments, scheduling, calendar.
 - Written by hand, not by AI: all seeded drafts and topics.
-- Stand-in: the draft writer. It only repeats the topic, and says so in the draft.
+- Stand-in: the draft writer. It only repeats the topic, and says so in the draft. With a model
+  (below) the app's own writer is used instead.
 - Real once the tenant has the source routes (start-simpli-api, startsim-iv18p): checking an address,
   and collecting a saved source into its project. Without them a source is saved and nothing is read.
 - An invented feed: add the source `feed.demo.invalid` and its articles are collected. Only this
-  local tenant can read it (local-stack/demo/feed).
-- Topic suggestions need a real model and are off by default. For a local run only:
-  `DEMO_CONTENT_MODEL=gpt-5-mini` with `OPENAI_API_KEY` in that command's environment.
+  local tenant can read it (local-stack/demo/feed). Its articles have whole pages, one with a planted
+  instruction and one with a correction, for checking the writer.
+- Topic suggestions, drafting and translation need a real model and are off by default. For a local
+  run only: `DEMO_CONTENT_MODEL=gpt-5-mini` with `OPENAI_API_KEY` in that command's environment.
 - Not there yet: collecting or suggesting on a schedule, sign-up, payment.
 - Each source and its documents belong to one project (local-stack/demo/project-sources.schema.json).
   The seeded addresses end in .example, so reading them fails.

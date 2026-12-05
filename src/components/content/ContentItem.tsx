@@ -37,6 +37,7 @@ import { getEntity, whoami, type EntityRecord } from '@/lib/foundry-api';
 import { entityKey } from '@/lib/entity-cache';
 import { revisionClient } from '@/lib/revisions';
 import { canEditRecord } from '@/lib/track-changes';
+import { canRedraft } from '@/lib/research/redraft';
 import { draftTitle } from '@/lib/topic-drafts';
 
 const CHIP: Record<string, string> = {
@@ -58,6 +59,7 @@ export function ContentItem({ draft }: { draft: EntityRecord }) {
   const me = useQuery({ queryKey: ['whoami'], queryFn: () => whoami(), staleTime: 5 * 60_000 });
   const canEdit = canEditRecord(record, me.data?.role);
 
+  const redraft = useQuery({ queryKey: ['can-redraft'], queryFn: canRedraft, enabled: rejecting });
   const topicRef = str(record.data, 'topic_ref');
   const topic = useQuery({ queryKey: entityKey(topicRef), queryFn: () => getEntity(topicRef), enabled: !!topicRef });
   const revisions = useMemo(() => revisionClient(draft.id), [draft.id]);
@@ -166,7 +168,7 @@ export function ContentItem({ draft }: { draft: EntityRecord }) {
         </div>
       </div>
 
-      <RejectDialog open={rejecting} busy={busy} onCancel={() => setRejecting(false)} onReject={(r) => void reject(r)} />
+      <RejectDialog open={rejecting} busy={busy} redraft={redraft.data === true} onCancel={() => setRejecting(false)} onReject={(r) => void reject(r)} />
 
       <StaleSaveDialog
         conflict={save.conflict}

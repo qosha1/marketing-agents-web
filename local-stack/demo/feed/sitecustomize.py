@@ -51,11 +51,23 @@ def _install():
             if parts.path in ("", "/", "/feed.xml"):
                 with open(os.path.join(HERE, "feed.xml"), "rb") as feed:
                     return Response(200, feed.read(), {"Content-Type": "application/rss+xml"})
+            page = os.path.join(HERE, "pages", os.path.basename(parts.path) + ".html")
+            if os.path.isfile(page):
+                with open(page, "rb") as article:
+                    return Response(200, article.read(), {"Content-Type": "text/html; charset=utf-8"})
             return Response(404, b"", {})
 
         return send
 
     reading.source_transport = transport
+    try:
+        from startsimpli_connectors.reading import article  # reads one article's whole text
+    except ImportError:
+        return  # a tenant without that route
+    if "source_transport()" not in inspect.getsource(article.read_article):
+        sys.stderr.write("demo feed shim: the article reader has changed\n")
+        os._exit(1)
+    article.source_transport = transport
 
 
 _run_the_one_we_shadow()

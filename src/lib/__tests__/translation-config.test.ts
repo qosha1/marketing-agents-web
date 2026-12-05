@@ -147,3 +147,28 @@ describe('tenantHost', () => {
     expect(tenantHost({ DJANGO_ALLOWED_HOSTS: '  ' })).toBeUndefined();
   });
 });
+
+describe('the one writing model also translates (startsim-ho9us)', () => {
+  it('is used, and allowed, when no translation model is set', () => {
+    const env = translationEnv({ CONTENT_MODEL: ' gpt-5-mini ' });
+    expect(env.TRANSLATION_MODEL).toBe('gpt-5-mini');
+    expect(env.TRANSLATION_ALLOWED_MODELS?.split(',')).toContain('gpt-5-mini');
+  });
+
+  it('gives way to an explicit translation model', () => {
+    const env = translationEnv({ CONTENT_MODEL: 'gpt-5-mini', TRANSLATION_MODEL: 'gpt-5.1' });
+    expect(env).toMatchObject({ TRANSLATION_MODEL: 'gpt-5.1', TRANSLATION_ALLOWED_MODELS: 'gpt-5.2,gpt-5.1,gpt-4o' });
+  });
+
+  it('does not widen an explicit allow-list', () => {
+    const env = translationEnv({ CONTENT_MODEL: 'gpt-5-mini', TRANSLATION_ALLOWED_MODELS: 'gpt-5.2' });
+    expect(env.TRANSLATION_ALLOWED_MODELS).toBe('gpt-5.2');
+  });
+
+  it.each([{}, { CONTENT_MODEL: '  ' }, { CONTENT_MODEL: 'gpt-5-mini', TRANSLATION_PROVIDER: 'anthropic' }])(
+    'changes nothing for %j',
+    (given) => {
+      expect(translationEnv(given).TRANSLATION_MODEL).toBe('gpt-5.2');
+    },
+  );
+});
