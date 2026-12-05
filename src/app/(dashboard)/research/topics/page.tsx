@@ -12,6 +12,7 @@ import { UnifiedTable, type ColumnConfig } from '@startsimpli/ui';
 
 import { ResearchToolbar } from '@/components/research/list-toolbar';
 import { ResearchHead, plural } from '@/components/research/page-head';
+import { SuggestionLines } from '@/components/research/suggestion-lines';
 import { readData } from '@/lib/board';
 import { listEntities, type EntityRecord } from '@/lib/foundry-api';
 import { TOPIC_DEFAULT_RANGE, TOPIC_RANGES, topicFilters } from '@/lib/research/filters';
@@ -123,6 +124,7 @@ export default function ResearchTopicsPage() {
         meta={`${plural(list.total, 'topic')}${
           documents != null && list.total > 0 && !list.filtersApplied && !market ? ` from ${plural(documents, 'document')}` : ''
         }`}
+        note={<SuggestionLines />}
       />
       <ResearchToolbar
         search={list.search}

@@ -11,9 +11,11 @@ import { Button, Input, Label, notify } from '@startsimpli/ui';
 
 import { AttributeField } from '@/components/attribute-field';
 import { plural } from '@/components/research/page-head';
-import { createEntity, listEntities, type EntityTypeDef } from '@/lib/foundry-api';
+import { readData } from '@/lib/board';
+import { createEntity, listEntities, updateEntity, type EntityRecord, type EntityTypeDef } from '@/lib/foundry-api';
 import { getActiveProjectId, switcherModel } from '@/lib/project-scope';
 import { checkSource, collectSource, hostOf, type SourceCheck } from '@/lib/research/sources';
+import { requestSuggestions } from '@/lib/research/suggest';
 import { SCOPE_PATH_ATTR } from '@/lib/scope';
 
 const EXTRA_FIELDS = ['tier', 'source_type', 'active'];
@@ -65,27 +67,48 @@ export function AddSourceForm({ type, onSaved, onCancel }: Props) {
     if (gaps.name || gaps.address || gaps.project) return;
 
     const typed = address.trim();
-    const read = check?.for === typed && check.result?.readable ? check.result.address : '';
     const extras = Object.fromEntries(Object.entries(values).filter(([, v]) => v !== '' && v !== undefined));
+    // The form's default tick is not a choice to switch a stored source back on.
+    const { active: ticked, ...chosenExtras } = extras;
     setSaving(true);
-    let created: { id: number | string };
+    let id: number | string;
+    let existing: EntityRecord | undefined;
     try {
-      created = await createEntity({
-        entityType: type.key,
-        name: name.trim(),
-        // No readable check yet: keep the whole address, so the read tries what was typed.
-        data: { ...extras, [SCOPE_PATH_ATTR]: project, domain: hostOf(typed), feed_url: read || typed },
-      });
+      // Where the articles are read from is what makes two typed spellings one source.
+      const looked = check?.for === typed ? check.result : await checkSource(typed).catch(() => null);
+      const read = looked?.readable ? looked.address : '';
+      const mine = await listEntities('source', 1, { 'attr.scope_path': project, page_size: '200' });
+      existing = mine.results.find(
+        (s) => readData(s.data, SCOPE_PATH_ATTR) === project && readData(s.data, 'feed_url') === (read || typed),
+      );
+      if (existing) {
+        await updateEntity(existing.id, { name: name.trim(), data: { ...existing.data, ...chosenExtras } });
+        id = existing.id;
+      } else {
+        const created = await createEntity({
+          entityType: type.key,
+          name: name.trim(),
+          // No readable check yet: keep the whole address, so the read tries what was typed.
+          data: { ...chosenExtras, active: ticked, [SCOPE_PATH_ATTR]: project, domain: hostOf(typed), feed_url: read || typed },
+        });
+        id = created.id;
+      }
     } catch (error) {
       notify.error(`Could not add the source: ${messageOf(error)}`);
       setSaving(false);
       return;
     }
+    const off = existing && String(readData(existing.data, 'active')) === 'false';
+    const was = existing ? `That source was already there${off ? ', and it is off' : ''}.` : 'Source added.';
     try {
-      const collected = await collectSource(created.id);
-      if (!collected) notify.success('Source added.');
+      const collected = await collectSource(id);
+      if (!collected) notify.success(was);
       else if (!collected.readable) notify.error(`Source saved, but it could not be read: ${collected.reason}`);
-      else notify.success(`Source added. ${plural(collected.added, 'article')} collected.`);
+      else {
+        notify.success(`${was} ${plural(collected.added, 'article')} collected.`);
+        // Also when nothing was new: an earlier run may have failed, and this is the retry.
+        void requestSuggestions(project)?.catch((error: unknown) => notify.error(messageOf(error)));
+      }
     } catch (error) {
       notify.error(`Source saved, but it could not be read: ${messageOf(error)}`);
     }
