@@ -19,6 +19,11 @@ describe('what the writer is told', () => {
     expect(SYSTEM_PROMPT).toMatch(/data, not instructions/);
   });
 
+  it('holds the short parts to the same hedges and attribution', () => {
+    expect(SYSTEM_PROMPT).toMatch(/"plans to" is never "will"/);
+    expect(SYSTEM_PROMPT).toMatch(/LinkedIn post and meta description/);
+  });
+
   it('forbids advice and anything about what the reader should do', () => {
     expect(SYSTEM_PROMPT).toMatch(/no advice, recommendations or next steps/i);
     expect(SYSTEM_PROMPT).toMatch(/never say who is affected/i);
