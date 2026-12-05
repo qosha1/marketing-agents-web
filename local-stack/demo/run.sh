@@ -44,7 +44,10 @@ case "$CMD" in
 esac
 
 stop
-for port in "$STACK_PORT_FRONTEND" "$STUB_PORT"; do
+# The stand-in is not started when our own writer is wanted, so its port is not needed.
+WANTED="$STACK_PORT_FRONTEND"
+if [ -z "${DEMO_CONTENT_MODEL:-}" ] || [ -z "${OPENAI_API_KEY:-}" ]; then WANTED="$WANTED $STUB_PORT"; fi
+for port in $WANTED; do
   if lsof -nP -iTCP:"$port" -sTCP:LISTEN -t >/dev/null 2>&1; then
     echo "error: port $port is already in use" >&2; exit 1
   fi
