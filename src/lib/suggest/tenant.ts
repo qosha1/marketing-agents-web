@@ -20,6 +20,11 @@ export interface TypeDef {
   config?: { scope?: { path_attribute?: string | null; edge?: string } } | null;
 }
 
+/** Whether this tenant keeps its documents per project, as v2 does. */
+export function keepsDocumentsPerProject(types: TypeDef[]): boolean {
+  return !!types.find((t) => t.key === 'news_item')?.config?.scope?.path_attribute;
+}
+
 export interface TenantPort {
   types(): Promise<TypeDef[]>;
   /** Every matching row, all pages. */
