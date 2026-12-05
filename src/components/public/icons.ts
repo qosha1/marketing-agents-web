@@ -1,0 +1,37 @@
+import {
+  BookOpenCheck,
+  FileWarning,
+  FolderTree,
+  GitCompare,
+  History,
+  Inbox,
+  Filter,
+  Languages,
+  LayoutDashboard,
+  Lightbulb,
+  PenLine,
+  Radar,
+  Server,
+  ShieldCheck,
+  Shuffle,
+  type LucideIcon,
+} from 'lucide-react';
+
+/** Icons the landing content may name. A name that is not here fails the content test. */
+export const ICONS: Record<string, LucideIcon> = {
+  'book-open-check': BookOpenCheck,
+  'file-warning': FileWarning,
+  'folder-tree': FolderTree,
+  'git-compare': GitCompare,
+  history: History,
+  inbox: Inbox,
+  filter: Filter,
+  languages: Languages,
+  'layout-dashboard': LayoutDashboard,
+  lightbulb: Lightbulb,
+  'pen-line': PenLine,
+  radar: Radar,
+  server: Server,
+  'shield-check': ShieldCheck,
+  shuffle: Shuffle,
+};
