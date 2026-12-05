@@ -151,6 +151,7 @@ describe('the checking pass', () => {
     expect(second[1]).toContain(first[1]);
     expect(second[1]).toContain('"blog":"B"');
     expect(t.of('draft')[0].data.blog).toBe('Corrected.');
+    expect([first[2], second[2]]).toEqual([{ effort: 'medium' }, { effort: 'medium' }]);
   });
 
   it.each([

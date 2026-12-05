@@ -86,7 +86,7 @@ export async function prepareDraft(
         await record('running');
       }
       const ask = async (step: 'write' | 'check', system: string, user: string) => {
-        const answer = await model.generate(system, user).catch(() => {
+        const answer = await model.generate(system, user, { effort: 'medium' }).catch(() => {
           throw new ModelFailed();
         });
         console.info('[write-draft] model call', {

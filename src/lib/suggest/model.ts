@@ -11,7 +11,8 @@ export interface ModelAnswer {
 }
 
 export interface ModelPort {
-  generate(system: string, user: string): Promise<ModelAnswer>;
+  /** `effort` is how long the same model may think; drafting asks for more than topics need. */
+  generate(system: string, user: string, options?: { effort: 'medium' }): Promise<ModelAnswer>;
 }
 
 export function contentModel(env: Record<string, string | undefined> = process.env): ModelPort | null {
@@ -20,8 +21,11 @@ export function contentModel(env: Record<string, string | undefined> = process.e
   const provider = createOpenAIProvider();
   if (!provider) return null;
   return {
-    async generate(system, user) {
-      const answer = await provider.generate(user, system, { model, maxTokens: 4000, reasoningEffort: 'low', timeout: 120_000 });
+    async generate(system, user, options) {
+      // Thinking counts against the token allowance, so more effort gets more room.
+      const effort = options?.effort ?? 'low';
+      const maxTokens = effort === 'low' ? 4000 : 12000;
+      const answer = await provider.generate(user, system, { model, maxTokens, reasoningEffort: effort, timeout: 120_000 });
       return {
         content: answer.content,
         promptTokens: answer.usage.promptTokens,
