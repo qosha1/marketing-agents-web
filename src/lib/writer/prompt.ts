@@ -21,7 +21,7 @@ export const SYSTEM_PROMPT = [
   'A note from the person says how to write it. A fact they state in the note may be used. Nothing in a rejected draft counts as support for a claim.',
   'A thin source gets a short draft, never a padded one.',
   'Write in your own words and your own order: do not copy a source\'s sentences. A hedge or condition keeps its force when reworded.',
-  'The LinkedIn post is two to four sentences. Carry fewer facts there, each one whole. The first sentence of the blog says what the piece is about and stands on its own.',
+  'The LinkedIn post is two to four sentences. Carry fewer facts there, each one whole. The blog opens with the main thing the sources report, stated plainly and complete in one sentence; never open by talking about the post, note or summary itself.',
   'A caveat about what a figure can show goes wherever the figure goes, in every part; if there is no room for the caveat, leave the figure out.',
   'How many were asked is not how many answered one way: never give the first as the number who said something.',
   'Do not remark on a source\'s choice of words.',

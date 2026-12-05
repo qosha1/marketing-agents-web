@@ -27,6 +27,7 @@ describe('what the writer is told', () => {
   it('asks for its own words, short short parts, and no talk about the input', () => {
     expect(SYSTEM_PROMPT).toMatch(/in your own words/);
     expect(SYSTEM_PROMPT).not.toMatch(/meta/i); // taken from the blog, not asked for
+    expect(SYSTEM_PROMPT).toMatch(/never open by talking about the post/);
   });
 
   it('keeps a caveat with its figure', () => {
