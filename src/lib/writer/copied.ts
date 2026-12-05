@@ -1,7 +1,7 @@
 /** Wording a draft took from its sources, found by code so the checking pass can be told. Pure. */
 
 /** Shorter runs are mostly names and set terms, which have no other wording. */
-const SHORTEST_RUN = 6;
+const SHORTEST_RUN = 8;
 
 const QUOTED = /“([^”]*)”|"([^"]*)"/g;
 

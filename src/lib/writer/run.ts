@@ -10,11 +10,13 @@ import type { ModelPort } from '@/lib/suggest/model';
 import { UnusableAnswer } from '@/lib/suggest/prompt';
 import { TenantError, type Row, type TenantPort } from '@/lib/suggest/tenant';
 
-import { CHECK_PROMPT, checkPrompt } from './check';
+import { CHECK_PROMPT, checkPrompt, copiedFrom, REWORD_PROMPT } from './check';
 import { draftSources, readDraft, sourceTexts, SYSTEM_PROMPT, userPrompt, type WrittenDraft } from './prompt';
 
 export const RUN_TYPE = 'writing_run';
 const SOURCE_KEYS = ['source_1', 'source_2', 'source_3'];
+/** After this the check has the last go; a small model does not improve for being asked again. */
+const REWORD_TRIES = 2;
 
 export interface DraftRequest {
   topicId: string;
@@ -85,7 +87,7 @@ export async function prepareDraft(
         read.push(await withText(tenant, document));
         await record('running');
       }
-      const ask = async (step: 'write' | 'check', system: string, user: string) => {
+      const ask = async (step: 'write' | 'reword' | 'check', system: string, user: string) => {
         const answer = await model.generate(system, user, { effort: 'medium' }).catch(() => {
           throw new ModelFailed();
         });
@@ -99,9 +101,14 @@ export async function prepareDraft(
         return readDraft(answer.content);
       };
       const input = userPrompt(project, topic, read, request.redraft);
-      const first = await ask('write', SYSTEM_PROMPT, input);
+      const sources = sourceTexts(read);
+      let draft = await ask('write', SYSTEM_PROMPT, input);
       await record('running');
-      await store(tenant, topic, path, request, await ask('check', CHECK_PROMPT, checkPrompt(input, first, sourceTexts(read))), read);
+      for (let tries = 0; tries < REWORD_TRIES && copiedFrom(draft, sources).length > 0; tries += 1) {
+        draft = await ask('reword', REWORD_PROMPT, checkPrompt(input, draft, sources));
+        await record('running');
+      }
+      await store(tenant, topic, path, request, await ask('check', CHECK_PROMPT, checkPrompt(input, draft, sources)), read);
       await record('done');
     } catch (error) {
       console.error('[write-draft] failed', { topic: topic.id, kind: (error as Error).constructor.name });

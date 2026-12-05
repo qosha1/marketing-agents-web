@@ -156,10 +156,33 @@ describe('the checking pass', () => {
 
   it('tells the check which wording was copied from a source', async () => {
     const t = setup();
-    t.articles.set(t.one.id, { content: 'One two three four five six seven.' });
-    const model = inTurn(JSON.stringify({ ...ANSWER, blog: 'So: one two three four five six, it said.' }), FIRST);
+    t.articles.set(t.one.id, { content: 'One two three four five six seven eight nine.' });
+    const model = inTurn(JSON.stringify({ ...ANSWER, blog: 'So: one two three four five six seven eight, it said.' }), FIRST, FIRST);
     await write(t, model);
-    expect(vi.mocked(model.generate).mock.calls[1][1]).toContain('COPIED (JSON data): ["one two three four five six"]');
+    expect(vi.mocked(model.generate).mock.calls[1][1]).toContain('COPIED (JSON data): ["one two three four five six seven eight"]');
+  });
+
+  const SEVEN = 'One two three four five six seven eight.';
+  const copying = JSON.stringify({ ...ANSWER, blog: SEVEN });
+  const calls = (model: ModelPort) => vi.mocked(model.generate).mock.calls;
+
+  it('has copied wording reworded before the check', async () => {
+    const t = setup();
+    t.articles.set(t.one.id, { content: SEVEN });
+    const model = inTurn(copying, FIRST, FIRST);
+    await write(t, model);
+    expect(calls(model)).toHaveLength(3);
+    expect(calls(model)[1][0]).toMatch(/Reword/);
+    expect(calls(model)[2][0]).toMatch(/You check a draft/);
+  });
+
+  it('stops rewording after two tries and still checks', async () => {
+    const t = setup();
+    t.articles.set(t.one.id, { content: SEVEN });
+    const model = inTurn(copying, copying, copying, FIRST);
+    await write(t, model);
+    expect(calls(model)).toHaveLength(4);
+    expect(t.of('draft')).toHaveLength(1);
   });
 
   it.each([

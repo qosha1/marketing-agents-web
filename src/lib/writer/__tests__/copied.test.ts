@@ -11,7 +11,7 @@ describe('wording taken from a source', () => {
     expect(copiedRuns(draft, [SOURCE])).toEqual(['the Office says, the rule may apply from 1 September 2027']);
   });
 
-  it('does not count a quoted passage, or a run shorter than six words', () => {
+  it('does not count a quoted passage, or a run shorter than eight words', () => {
     expect(copiedRuns('It said “the rule may apply from 1 September 2027”.', [SOURCE])).toEqual([]);
     expect(copiedRuns('It said "the rule may apply from 1 September 2027".', [SOURCE])).toEqual([]);
     expect(copiedRuns('Small firms get a further six weeks.', [SOURCE])).toEqual([]);

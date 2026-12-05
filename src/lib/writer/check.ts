@@ -18,6 +18,17 @@ export const CHECK_PROMPT = [
   'Answer with the whole draft in the same JSON shape.',
 ].join('\n');
 
+export const REWORD_PROMPT = [
+  'You are given a draft that repeats its sources\' wording. Reword it, keeping to these rules:',
+  SYSTEM_PROMPT,
+  'COPIED lists the phrases to get rid of. Rebuild every sentence that holds one: lead with a different part of it, merge or split sentences, change the order of the points. Swapping a word or two is not enough.',
+  'Keep every fact, number, date, condition, hedge and attribution exactly as strong as it was. Add nothing.',
+  'Answer with the whole draft in the same JSON shape.',
+].join('\n');
+
+export const copiedFrom = (draft: WrittenDraft, sources: string[]): string[] =>
+  [draft.title, draft.blog, draft.linkedin].flatMap((part) => copiedRuns(part, sources));
+
 export function checkPrompt(input: string, draft: WrittenDraft, sources: string[]): string {
   const { title, blog, linkedin, tags } = draft;
   const parts = [title, blog, linkedin];
@@ -25,7 +36,7 @@ export function checkPrompt(input: string, draft: WrittenDraft, sources: string[
   return [
     input,
     `DRAFT TO CHECK (JSON data): ${JSON.stringify({ title, blog, linkedin, tags })}`,
-    ...listed('COPIED', parts.flatMap((part) => copiedRuns(part, sources))),
+    ...listed('COPIED', copiedFrom(draft, sources)),
     ...listed('NOT A QUOTE', parts.flatMap((part) => misquotes(part, sources))),
   ].join('\n');
 }
