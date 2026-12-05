@@ -5,6 +5,9 @@
 #   local-stack/demo/run.sh down     # stop everything
 #
 # Nothing leaves this laptop. The draft writer is ALWAYS the local stand-in.
+#
+# Real topic suggestions, local runs only: DEMO_CONTENT_MODEL=<openai model> with
+# OPENAI_API_KEY in this command's environment. Without both, no model is used.
 set -euo pipefail
 
 DEMO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -56,8 +59,10 @@ export DJANGO_API_URL="http://127.0.0.1:$STACK_PORT_TENANT" DJANGO_ALLOWED_HOSTS
 export CENTRAL_API_URL="http://127.0.0.1:$STACK_PORT_DEVAUTH" NEXT_TELEMETRY_DISABLED=1
 # Not optional and not overridable: a built app with this unset would use the app's own default writer.
 export N8N_WRITER_WEBHOOK_URL="http://127.0.0.1:$STUB_PORT/"
-# No model key reaches the demo, so nothing here can spend or call out.
-unset OPENAI_API_KEY ANTHROPIC_API_KEY
+# No model key reaches the demo unless one run asks for it by naming a model.
+MODEL_KEY=""
+if [ -n "${DEMO_CONTENT_MODEL:-}" ]; then MODEL_KEY="${OPENAI_API_KEY:-}"; fi
+unset OPENAI_API_KEY ANTHROPIC_API_KEY CONTENT_MODEL
 pnpm build
 
 STUB_WRITER_PORT="$STUB_PORT" \
@@ -68,10 +73,20 @@ STUB_WRITER_DEVAUTH_CONFIG="$STACK_DEVAUTH_CONFIG" \
 echo $! >"$STATE/run/writer.pid"
 
 # Started here, before the stack script, which would otherwise start `next dev`.
-nohup node_modules/.bin/next start -p "$STACK_PORT_FRONTEND" -H 127.0.0.1 >"$STATE/logs/frontend.log" 2>&1 </dev/null &
+# The key goes to this one process: not the build, not the tenant, not the writer.
+(
+  if [ -n "$MODEL_KEY" ]; then
+    export OPENAI_API_KEY="$MODEL_KEY" CONTENT_MODEL="$DEMO_CONTENT_MODEL"
+    export TRANSLATION_MODEL="$DEMO_CONTENT_MODEL" TRANSLATION_ALLOWED_MODELS="$DEMO_CONTENT_MODEL"
+  fi
+  exec nohup node_modules/.bin/next start -p "$STACK_PORT_FRONTEND" -H 127.0.0.1
+) >"$STATE/logs/frontend.log" 2>&1 </dev/null &
 echo $! >"$STATE/run/frontend.pid"
+unset MODEL_KEY
 
-"$STACK" up --config "$CONF"
+# https://feed.demo.invalid/ is an invented feed only this local tenant can read.
+PYTHONPATH="$DEMO/feed${PYTHONPATH:+:$PYTHONPATH}" "$STACK" up --config "$CONF"
 echo
 echo "Demo: http://localhost:$STACK_PORT_GATEWAY  (sign in is pre-filled)"
 echo "All data is invented. The writer is a local stand-in, not AI."
+echo "To see collection: add the source feed.demo.invalid (invented articles)."
