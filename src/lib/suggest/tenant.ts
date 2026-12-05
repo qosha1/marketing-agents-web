@@ -36,6 +36,15 @@ export interface TenantPort {
   link(relType: string, source: string, target: string): Promise<void>;
   /** What `source` already links to. A second link for the same pair would be stored twice. */
   targets(relType: string, source: string): Promise<string[]>;
+  /** Have the tenant read a document's own address and keep its whole text. */
+  readArticle(id: string): Promise<ArticleText>;
+}
+
+export interface ArticleText {
+  readable: boolean;
+  reason: string;
+  cut: boolean;
+  content: string;
 }
 
 export class TenantError extends Error {
@@ -81,5 +90,6 @@ export function tenantAs(auth: string): TenantPort {
     },
     targets: async (relType, source) =>
       (await pages<{ target: string }>('relationships', { rel_type: relType, source })).map((edge) => edge.target),
+    readArticle: (id) => call<ArticleText>(`documents/${id}/read/`, 'POST'),
   };
 }

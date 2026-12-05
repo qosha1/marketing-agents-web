@@ -18,7 +18,16 @@ export function fakeTenant(types: TypeDef[] = TYPES) {
     return row;
   };
   const copy = (r: Row): Row => structuredClone(r);
+  /** Document id -> the whole text its address gives; any other is unreadable. */
+  const articles = new Map<string, { content: string; cut?: boolean }>();
   const port: TenantPort = {
+    readArticle: async (id) => {
+      const found = articles.get(id);
+      if (!found) return { readable: false, reason: 'Only a short piece of this article could be read.', cut: false, content: '' };
+      const row = rows.find((r) => r.id === id)!;
+      row.data = { ...row.data, content: found.content, content_cut: !!found.cut };
+      return { readable: true, reason: '', cut: !!found.cut, content: found.content };
+    },
     types: async () => types,
     list: async (type, filters) =>
       rows
@@ -45,7 +54,7 @@ export function fakeTenant(types: TypeDef[] = TYPES) {
     targets: async (rel, source) => links.filter(([r, s]) => r === rel && s === source).map(([, , target]) => target),
   };
   const of = (type: string) => rows.filter((r) => r.entity_type === type);
-  return { port, rows, links, add, of };
+  return { port, rows, links, add, of, articles };
 }
 
 export function seeded(types?: TypeDef[]) {
