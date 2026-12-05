@@ -50,3 +50,12 @@ export function hostOf(address: string): string {
     return raw;
   }
 }
+
+/** Attribute naming every spelling a person has typed for this source, space separated. */
+export const ENTERED_ATTR = 'entered_addresses';
+
+/** One spelling per address: no scheme, `www.` or trailing slash; the host in lower case. */
+export function plainAddress(address: string): string {
+  const bare = address.trim().replace(/^[a-z]+:\/\//i, '').replace(/^www\./i, '').replace(/\/+$/, '');
+  return bare.replace(/^[^/?#]+/, (host) => host.toLowerCase());
+}

@@ -34,3 +34,6 @@ yarn-error.log*
 # offline local stack: sqlite db, logs, pids, the devauth signing key
 /.local-stack/
 /.local-stack-demo/
+
+# the demo feed shim is imported by the local tenant
+__pycache__/

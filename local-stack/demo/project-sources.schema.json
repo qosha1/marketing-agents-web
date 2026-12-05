@@ -10,14 +10,29 @@
         { "name": "scope_path", "data_type": "text", "required": false, "config": {} },
         { "name": "last_check_status", "data_type": "text", "required": false, "config": {} },
         { "name": "last_check_message", "data_type": "text", "required": false, "config": {} },
-        { "name": "last_checked_at", "data_type": "text", "required": false, "config": {} }
+        { "name": "last_checked_at", "data_type": "text", "required": false, "config": {} },
+        { "name": "entered_addresses", "data_type": "text", "required": false, "config": {} }
       ]
     },
     {
       "key": "news_item",
       "label": "News item",
       "config": { "access": {}, "scope": { "path_attribute": "scope_path", "edge": "news_item_in_scope" } },
-      "attributes": [{ "name": "scope_path", "data_type": "text", "required": false, "config": {} }]
+      "attributes": [
+        { "name": "scope_path", "data_type": "text", "required": false, "config": {} },
+        { "name": "considered_at", "data_type": "text", "required": false, "config": {} }
+      ]
+    },
+    {
+      "key": "suggestion_run",
+      "label": "Topic suggestion run",
+      "config": { "access": {}, "scope": { "path_attribute": null } },
+      "attributes": [
+        { "name": "scope_path", "data_type": "text", "required": false, "config": {} },
+        { "name": "last_status", "data_type": "text", "required": false, "config": {} },
+        { "name": "message", "data_type": "text", "required": false, "config": {} },
+        { "name": "heartbeat_at", "data_type": "text", "required": false, "config": {} }
+      ]
     }
   ],
   "relationships": [
