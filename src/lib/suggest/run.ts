@@ -132,14 +132,13 @@ async function pass(
     const answer = await model.generate(SYSTEM_PROMPT, userPrompt(project, batch, titles)).catch(() => {
       throw new ModelFailed();
     });
-    console.info('[suggest-topics] model call', {
-      project: project.id,
-      documents: batch.length,
-      promptTokens: answer.promptTokens,
-      completionTokens: answer.completionTokens,
-    });
+    const spent = { project: project.id, documents: batch.length, promptTokens: answer.promptTokens, completionTokens: answer.completionTokens };
+    console.info('[suggest-topics] model call', spent);
+    const proposals = readProposals(answer.content, batch);
+    // None is a possible answer, and those documents are not asked about again: leave a trace.
+    console.info('[suggest-topics] topics kept', { project: project.id, kept: proposals.length });
     const used = new Set<string>();
-    for (const proposal of readProposals(answer.content, batch)) {
+    for (const proposal of proposals) {
       await store(tenant, project, projectPath, proposal);
       titles.push(proposal.title);
       proposal.documents.forEach((d) => used.add(d.id));
