@@ -47,3 +47,14 @@ export function misquotes(draft: string, sources: string[]): string[] {
     .map((m) => m[1] ?? m[2])
     .filter((quote) => words(quote).length > 0 && !held.some((s) => s.includes(spaced(quote))));
 }
+
+/** The stretch of a source that says these words, as the source spells it. */
+export function sourceWording(run: string, sources: string[]): string | null {
+  const wanted = words(run).map((w) => w.plain);
+  for (const source of sources) {
+    const all = words(source);
+    const at = all.findIndex((_, from) => wanted.every((plain, i) => all[from + i]?.plain === plain));
+    if (at >= 0 && wanted.length) return source.slice(all[at].start, all[at + wanted.length - 1].end);
+  }
+  return null;
+}

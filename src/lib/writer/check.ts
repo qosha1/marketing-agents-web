@@ -16,6 +16,7 @@ export const CHECK_PROMPT = [
   'Check the verbs: what someone said, reported or proposed was not found, shown or decided.',
   'Remove any sentence about the input or about what a source leaves unsaid unless the source says that itself. Fix doubled words, and do not tack the same attribution on sentence after sentence.',
   'Then take the LinkedIn post again: for every figure or finding they keep, look for any caveat in the sources that limits it, and either add that caveat or remove the figure or finding.',
+  'A blog that never states the sources\' main finding is wrong: mend its first sentence to state it, with what limits it.',
   'Where NOT A QUOTE lists a phrase, that is wrong too.',
   'Sentences that pass are not listed, however close or far they are from the source\'s wording.',
   'Answer with JSON only: {"fixes":[{"from":string,"to":string}]}. "from" is copied letter for letter from the draft. "to" replaces it, in your own words and not the source\'s sentence, or is empty to remove it. Nothing wrong means {"fixes":[]}.',
@@ -30,6 +31,16 @@ export const REWORD_PROMPT = [
   'Before answering, hold each rebuilt sentence against the sources: the same people, the same figures, the same certainty.',
   'Answer with the whole draft in the same JSON shape.',
 ].join('\n');
+
+export const REPHRASE_PROMPT = [
+  'Some sentences of a draft still use their sources\' wording. Say each one again, keeping to these rules:',
+  SYSTEM_PROMPT,
+  'SENTENCES lists them. Give each a different construction: start somewhere else, split it or turn it round. Keep every fact, number, date, hedge and attribution exactly as strong. Add nothing.',
+  'Answer with JSON only: {"fixes":[{"from":string,"to":string}]}, where "from" is the listed sentence letter for letter.',
+].join('\n');
+
+export const rephrasePrompt = (input: string, listed: string[]): string =>
+  `${input}\nSENTENCES (JSON data): ${JSON.stringify(listed)}`;
 
 export const copiedFrom = (draft: WrittenDraft, sources: string[]): string[] =>
   [draft.title, draft.blog, draft.linkedin].flatMap((part) => copiedRuns(part, sources));
@@ -50,7 +61,7 @@ export function checkPrompt(input: string, draft: WrittenDraft, sources: string[
  * The check's fixes, applied here so that what passed keeps its wording. A fix
  * that matches nothing means a claim was flagged and cannot be mended: unusable.
  */
-export function applyFixes(draft: WrittenDraft, answer: string): WrittenDraft {
+export function applyFixes(draft: WrittenDraft, answer: string, { mayMiss = false } = {}): WrittenDraft {
   let fixes: unknown;
   try {
     fixes = (JSON.parse(answer) as { fixes?: unknown } | null)?.fixes;
@@ -65,7 +76,8 @@ export function applyFixes(draft: WrittenDraft, answer: string): WrittenDraft {
     if (typeof from !== 'string' || !from || typeof to !== 'string') throw new UnusableAnswer();
     const holding = names.filter((name) => parts[name].includes(from));
     // Already mended by an earlier fix of the same words is no failure.
-    if (!holding.length && !names.some((name) => to && parts[name].includes(to))) throw new UnusableAnswer();
+    // A rewording that misses only leaves wording to be quoted; a flagged claim may not be missed.
+    if (!holding.length && !mayMiss && !names.some((name) => to && parts[name].includes(to))) throw new UnusableAnswer();
     for (const name of holding) parts[name] = parts[name].split(from).join(to).replace(/ {2,}/g, ' ').trim();
   }
   if (!parts.title || !parts.blog || !parts.linkedin) throw new UnusableAnswer();

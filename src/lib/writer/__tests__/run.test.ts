@@ -167,21 +167,22 @@ describe('rewording and checking', () => {
     expect(t.of('draft')[0].data).toMatchObject({ blog: 'It may happen.', linkedin: 'L', seo: { meta_description: 'It may happen.' } });
   });
 
-  it('rewords copied wording before the one check', async () => {
+  it('rewords, rephrases what is left, checks, and quotes what still stands', async () => {
+    const t = copyingSetup();
+    const model = inTurn(copying, copying, JSON.stringify({ fixes: [{ from: 'Not there.', to: 'x' }] }), NOTHING_WRONG);
+    await write(t, model);
+    expect(calls(model).map(([system]) => system.split(/[ ,.]/)[0])).toEqual(['You', 'You', 'Some', 'You']);
+    expect(calls(model)[2][1]).toContain(`SENTENCES (JSON data): ["${SEVEN}"]`);
+    expect(t.of('draft')[0].data.blog).toContain('“One two three four five six seven eight” (the source’s words).');
+  });
+
+  it('skips the rephrase once nothing is copied', async () => {
     const t = copyingSetup();
     const model = inTurn(copying, FIRST, NOTHING_WRONG);
     await write(t, model);
     expect(kinds(model)).toEqual(['write', 'reword', 'check']);
     expect(calls(model)[1][1]).toContain('COPIED (JSON data): ["One two three four five six seven eight"]');
     expect(t.of('draft')[0].data.blog).toBe('B');
-  });
-
-  it('stops rewording after two tries and still checks', async () => {
-    const t = copyingSetup();
-    const model = inTurn(copying, copying, copying, NOTHING_WRONG);
-    await write(t, model);
-    expect(kinds(model)).toEqual(['write', 'reword', 'reword', 'check']);
-    expect(t.of('draft')).toHaveLength(1);
   });
 
   it.each([

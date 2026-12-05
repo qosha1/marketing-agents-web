@@ -10,13 +10,12 @@ import type { ModelPort } from '@/lib/suggest/model';
 import { UnusableAnswer } from '@/lib/suggest/prompt';
 import { TenantError, type Row, type TenantPort } from '@/lib/suggest/tenant';
 
-import { applyFixes, CHECK_PROMPT, checkPrompt, copiedFrom, REWORD_PROMPT } from './check';
+import { applyFixes, CHECK_PROMPT, checkPrompt, copiedFrom, REPHRASE_PROMPT, rephrasePrompt, REWORD_PROMPT } from './check';
+import { copiedSentences, quoteLeftovers } from './quoting';
 import { draftSources, readDraft, sourceTexts, SYSTEM_PROMPT, userPrompt, type WrittenDraft } from './prompt';
 
 export const RUN_TYPE = 'writing_run';
 const SOURCE_KEYS = ['source_1', 'source_2', 'source_3'];
-/** A small model does not improve for being asked more often than this. */
-const REWORDS = 2;
 
 export interface DraftRequest {
   topicId: string;
@@ -87,7 +86,7 @@ export async function prepareDraft(
         read.push(await withText(tenant, document));
         await record('running');
       }
-      const ask = async (step: 'write' | 'reword' | 'check', system: string, user: string) => {
+      const ask = async (step: 'write' | 'reword' | 'rephrase' | 'check', system: string, user: string) => {
         const answer = await model.generate(system, user, { effort: 'medium' }).catch(() => {
           throw new ModelFailed();
         });
@@ -103,13 +102,19 @@ export async function prepareDraft(
       const input = userPrompt(project, topic, read, request.redraft);
       const sources = sourceTexts(read);
       let draft = readDraft(await ask('write', SYSTEM_PROMPT, input));
-      for (let tries = 0; tries < REWORDS && copiedFrom(draft, sources).length > 0; tries += 1) {
+      if (copiedFrom(draft, sources).length > 0) {
         await record('running');
         draft = readDraft(await ask('reword', REWORD_PROMPT, checkPrompt(input, draft, sources)));
       }
-      // Last, so no rewording goes unchecked; it only mends, so the rewording stays.
+      const left = copiedSentences(draft, sources);
+      if (left.length > 0) {
+        await record('running');
+        draft = applyFixes(draft, await ask('rephrase', REPHRASE_PROMPT, rephrasePrompt(input, left)), { mayMiss: true });
+      }
+      // Last of the model's work, so no rewording goes unchecked; it only mends, so the rewording stays.
       await record('running');
       draft = applyFixes(draft, await ask('check', CHECK_PROMPT, checkPrompt(input, draft, sources)));
+      draft = quoteLeftovers(draft, sources);
       await store(tenant, topic, path, request, draft, read);
       await record('done');
     } catch (error) {

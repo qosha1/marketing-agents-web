@@ -19,6 +19,7 @@ export const SYSTEM_PROMPT = [
   'Give each statement to the party the source gives it to, and to no one when the source names no one.',
   'The title and LinkedIn post are held to exactly the same rules as the blog. Shorten by leaving facts out, never by leaving a hedge out.',
   'Each source may be only part of the article. Never say there are no exceptions or conditions, never say a list is complete, and keep every condition and hedge you do see.',
+  'If the note asks for it shorter, the new blog has clearly fewer words than the rejected draft, whose length is given.',
   'A note from the person says how to write it. A fact they state in the note may be used. Nothing in a rejected draft counts as support for a claim.',
   'A thin source gets a short draft, never a padded one.',
   'Write in your own words and your own structure: new sentences, in an order that suits the reader, not the source\'s order sentence by sentence. A hedge or condition keeps its force when reworded.',
@@ -55,7 +56,7 @@ export function userPrompt(
     ...(redraft
       ? [
           `NOTE FROM THE PERSON: ${JSON.stringify(redraft.note.trim())}`,
-          `REJECTED DRAFT (never a source of facts): ${JSON.stringify(redraft.rejected)}`,
+          `REJECTED DRAFT (never a source of facts), ${redraft.rejected.split(/\s+/).filter(Boolean).length} words: ${JSON.stringify(redraft.rejected)}`,
         ]
       : []),
   ].join('\n');
