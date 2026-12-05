@@ -21,12 +21,12 @@ describe('what the writer is told', () => {
 
   it('holds the short parts to the same hedges and attribution', () => {
     expect(SYSTEM_PROMPT).toMatch(/"plans to" is never "will"/);
-    expect(SYSTEM_PROMPT).toMatch(/LinkedIn post and meta description/);
+    expect(SYSTEM_PROMPT).toMatch(/title and LinkedIn post/i);
   });
 
   it('asks for its own words, short short parts, and no talk about the input', () => {
     expect(SYSTEM_PROMPT).toMatch(/in your own words/);
-    expect(SYSTEM_PROMPT).toMatch(/under 160 characters/);
+    expect(SYSTEM_PROMPT).not.toMatch(/meta/i); // taken from the blog, not asked for
   });
 
   it('keeps a caveat with its figure', () => {
@@ -68,13 +68,13 @@ describe('what the writer is told', () => {
 });
 
 describe('what is accepted back', () => {
-  const answer = { title: 'T', blog: 'B', linkedin: 'L', meta_description: 'M', tags: ['a', 7, ' '] };
+  const answer = { title: 'T', blog: 'B', linkedin: 'L', tags: ['a', 7, ' '] };
 
   it('reads one whole draft', () => {
-    expect(readDraft(JSON.stringify(answer))).toEqual({ title: 'T', blog: 'B', linkedin: 'L', metaDescription: 'M', tags: ['a'] });
+    expect(readDraft(JSON.stringify(answer))).toEqual({ title: 'T', blog: 'B', linkedin: 'L', metaDescription: 'B', tags: ['a'] });
   });
 
-  it.each(['title', 'blog', 'linkedin', 'meta_description'])('refuses an answer with no %s: no partial draft', (field) => {
+  it.each(['title', 'blog', 'linkedin'])('refuses an answer with no %s: no partial draft', (field) => {
     expect(() => readDraft(JSON.stringify({ ...answer, [field]: '  ' }))).toThrow(UnusableAnswer);
   });
 
@@ -90,5 +90,14 @@ describe('the sources listed on a draft', () => {
       'Fee (summary only): https://trays.example/fee',
       'Long (cut short): https://trays.example/long',
     ]);
+  });
+});
+
+describe('the meta description', () => {
+  const of = (blog: string) => readDraft(JSON.stringify({ title: 'T', blog, linkedin: 'L', meta_description: 'Made up.' })).metaDescription;
+
+  it('is the first sentence of the blog, past any heading', () => {
+    expect(of('What changed\n\nA draft may add a 15.5 mm symbol. It is not final.')).toBe('A draft may add a 15.5 mm symbol.');
+    expect(of('One line only')).toBe('One line only');
   });
 });

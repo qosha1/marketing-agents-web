@@ -6,7 +6,7 @@ import { seeded, PROJECT } from '@/lib/suggest/__tests__/fake-tenant';
 import { TenantError } from '@/lib/suggest/tenant';
 import type { ModelPort } from '@/lib/suggest/model';
 
-const ANSWER = { title: 'T', blog: 'B', linkedin: 'L', meta_description: 'M', tags: ['x'] };
+const ANSWER = { title: 'T', blog: 'B', linkedin: 'L', tags: ['x'] };
 const answers = (content = JSON.stringify(ANSWER)): ModelPort => ({
   generate: vi.fn(async () => ({ content, promptTokens: 10, completionTokens: 5 })),
 });
@@ -50,7 +50,7 @@ describe('writing one draft', () => {
     expect(rest).toEqual([]);
     expect(draft.data).toMatchObject({
       status: 'ready_for_review', lang: 'en', content_type: 'general', story_title: 'T', blog: 'B', linkedin: 'L',
-      seo: { title: 'T', meta_description: 'M', tags: ['x'] },
+      seo: { title: 'T', meta_description: 'B', tags: ['x'] },
       sources: ['Story 1: https://feed.example/1', 'Story 2 (summary only): https://feed.example/2'],
       topic_ref: t.topic.id, scope_path: PROJECT, _trigger: 'generate_button', _triggered_by: 'a@b.test',
     });
