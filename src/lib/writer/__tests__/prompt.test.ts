@@ -40,6 +40,12 @@ describe('what the writer is told', () => {
     expect(SYSTEM_PROMPT).toMatch(/inside quotation marks and says whose words/);
   });
 
+  it('lets a correction overrule the body, and keeps findings out of the title', () => {
+    expect(SYSTEM_PROMPT).toMatch(/Correction or notice:/);
+    expect(SYSTEM_PROMPT).toMatch(/never state what it corrects/);
+    expect(SYSTEM_PROMPT).toMatch(/title names the subject and states no finding/);
+  });
+
   it('forbids advice and anything about what the reader should do', () => {
     expect(SYSTEM_PROMPT).toMatch(/no advice, recommendations or next steps/i);
     expect(SYSTEM_PROMPT).toMatch(/never say who is affected/i);

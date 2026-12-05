@@ -22,12 +22,17 @@ export const REWORD_PROMPT = [
   'You are given a draft that repeats its sources\' wording. Reword it, keeping to these rules:',
   SYSTEM_PROMPT,
   'COPIED lists the phrases to get rid of. Rebuild every sentence that holds one: lead with a different part of it, merge or split sentences, change the order of the points. Swapping a word or two is not enough.',
+  'A sentence that cannot be said another way without changing its meaning may be quoted exactly, as the article\'s words.',
   'Keep every fact, number, date, condition, hedge and attribution exactly as strong as it was. Add nothing.',
+  'Before answering, hold each rebuilt sentence against the sources: the same people, the same figures, the same certainty.',
   'Answer with the whole draft in the same JSON shape.',
 ].join('\n');
 
 export const copiedFrom = (draft: WrittenDraft, sources: string[]): string[] =>
   [draft.title, draft.blog, draft.linkedin].flatMap((part) => copiedRuns(part, sources));
+
+export const copiedWords = (draft: WrittenDraft, sources: string[]): number =>
+  copiedFrom(draft, sources).reduce((total, run) => total + run.split(/\s+/).length, 0);
 
 export function checkPrompt(input: string, draft: WrittenDraft, sources: string[]): string {
   const { title, blog, linkedin, tags } = draft;

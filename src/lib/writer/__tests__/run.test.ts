@@ -154,35 +154,37 @@ describe('the checking pass', () => {
     expect([first[2], second[2]]).toEqual([{ effort: 'medium' }, { effort: 'medium' }]);
   });
 
+  const calls = (model: ModelPort) => vi.mocked(model.generate).mock.calls;
+
   it('tells the check which wording was copied from a source', async () => {
     const t = setup();
     t.articles.set(t.one.id, { content: 'One two three four five six seven eight nine.' });
-    const model = inTurn(JSON.stringify({ ...ANSWER, blog: 'So: one two three four five six seven eight, it said.' }), FIRST, FIRST);
+    const model = inTurn(JSON.stringify({ ...ANSWER, blog: 'So: one two three four five six seven eight, it said.' }), FIRST);
     await write(t, model);
-    expect(vi.mocked(model.generate).mock.calls[1][1]).toContain('COPIED (JSON data): ["one two three four five six seven eight"]');
+    expect(calls(model)[1][1]).toContain('COPIED (JSON data): ["one two three four five six seven eight"]');
   });
 
   const SEVEN = 'One two three four five six seven eight.';
   const copying = JSON.stringify({ ...ANSWER, blog: SEVEN });
-  const calls = (model: ModelPort) => vi.mocked(model.generate).mock.calls;
 
-  it('has copied wording reworded before the check', async () => {
+  it('has wording the check left copied reworded last, so nothing puts it back', async () => {
     const t = setup();
     t.articles.set(t.one.id, { content: SEVEN });
-    const model = inTurn(copying, FIRST, FIRST);
+    const model = inTurn(FIRST, copying, JSON.stringify({ ...ANSWER, blog: 'Reworded.' }));
     await write(t, model);
     expect(calls(model)).toHaveLength(3);
-    expect(calls(model)[1][0]).toMatch(/Reword/);
-    expect(calls(model)[2][0]).toMatch(/You check a draft/);
+    expect(calls(model)[2][0]).toMatch(/Reword/);
+    expect(t.of('draft')[0].data.blog).toBe('Reworded.');
   });
 
-  it('stops rewording after two tries and still checks', async () => {
+  it('tries twice and keeps whichever copies least', async () => {
     const t = setup();
-    t.articles.set(t.one.id, { content: SEVEN });
-    const model = inTurn(copying, copying, copying, FIRST);
+    t.articles.set(t.one.id, { content: `${SEVEN} Nine ten eleven twelve thirteen fourteen fifteen sixteen.` });
+    const both = JSON.stringify({ ...ANSWER, blog: `${SEVEN} Nine ten eleven twelve thirteen fourteen fifteen sixteen.` });
+    const model = inTurn(FIRST, both, copying, both);
     await write(t, model);
     expect(calls(model)).toHaveLength(4);
-    expect(t.of('draft')).toHaveLength(1);
+    expect(t.of('draft')[0].data.blog).toBe(SEVEN);
   });
 
   it.each([
