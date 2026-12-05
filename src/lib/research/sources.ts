@@ -38,6 +38,9 @@ export const checkSource = (address: string) =>
 export const collectSource = (id: number | string) =>
   unlessMissing(api.client.post<Collected>(`api/v1/sources/${id}/collect`, {}));
 
+/** The tenant's own reader addresses what it stores as `<project record id>|<url>`. */
+export const isCollected = (externalId: string | null | undefined) => /^[0-9a-f-]{36}\|/.test(externalId ?? '');
+
 /** The outlet's host for the Domain column, whatever was pasted. */
 export function hostOf(address: string): string {
   const raw = address.trim();

@@ -18,6 +18,7 @@ import { humanizeChoice, readData } from '@/lib/board';
 import { listEntities, listTypes, updateEntity, type EntityRecord } from '@/lib/foundry-api';
 import { declaredPathAttr } from '@/lib/project-scope';
 import { sourceFilters, type SourceQuery } from '@/lib/research/filters';
+import { isCollected } from '@/lib/research/sources';
 import { isServiceOwner } from '@/lib/draft-origin';
 import { agoText } from '@/lib/research/topics';
 import { tablePaging, tableSorting, useResearchList } from '@/lib/research/use-list';
@@ -50,11 +51,21 @@ export default function ResearchSettingsPage() {
   const typeChoices = ((sourceType?.attributes.find((a) => a.name === 'source_type')?.config as { choices?: string[] } | undefined)?.choices ?? []);
   // Whether documents are still arriving: the newest one's age. Only a collector's
   // writes count; a document a person (or a seed) wrote says nothing about arrival.
+  // Reading a source on save is a person's write, and one read, not a stream.
   const latest = useQuery({
     queryKey: ['research', 'latest-document'],
     queryFn: () => listEntities('news_item', 1, { page_size: '1' }),
   });
   const newest = latest.data?.results[0];
+  const arrival = !latest.isSuccess
+    ? undefined
+    : !newest
+      ? 'No articles have arrived yet.'
+      : isServiceOwner(newest.ownerSub)
+        ? `Articles are arriving. Last one ${agoText(newest.createdAt)}.`
+        : isCollected(newest.externalId)
+          ? `Last article collected ${agoText(newest.createdAt)}.`
+          : undefined;
 
   const toggle = useMutation({
     mutationFn: (s: EntityRecord) => updateEntity(s.id, { data: { ...s.data, active: !isOn(s) } }),
@@ -90,15 +101,7 @@ export default function ResearchSettingsPage() {
       <ResearchHead
         title="Settings"
         count={`${plural(list.total, 'source')} configured`}
-        sub={
-          latest.isSuccess
-            ? newest
-              ? isServiceOwner(newest.ownerSub)
-                ? `Articles are arriving. Last one ${agoText(newest.createdAt)}.`
-                : undefined
-              : 'No articles have arrived yet.'
-            : undefined
-        }
+        sub={arrival}
         action={
           <Button onClick={() => setAdding(true)} disabled={!sourceType}>
             <Plus className="mr-1 h-4 w-4" />
