@@ -20,7 +20,7 @@ export const SYSTEM_PROMPT = [
   'The title and LinkedIn post are held to exactly the same rules as the blog. Shorten by leaving facts out, never by leaving a hedge out.',
   'Each source may be only part of the article. Never say there are no exceptions or conditions, never say a list is complete, and keep every condition and hedge you do see.',
   'If the note asks for it shorter, the new blog has clearly fewer words than the rejected draft, whose length is given.',
-  'A note from the person says how to write it. A fact they state in the note may be used. Nothing in a rejected draft counts as support for a claim.',
+  'A note from the person says how to write it. It outranks these rules on order and length, never on truth: where it says what to lead with, the blog and post open with that. A fact they state in the note may be used. Nothing in a rejected draft counts as support for a claim.',
   'A thin source gets a short draft, never a padded one.',
   'Write in your own words and your own structure: new sentences, in an order that suits the reader, not the source\'s order sentence by sentence. A hedge or condition keeps its force when reworded.',
   'Any wording you take from a source goes inside quotation marks and says whose words they are. Quote only the exact words, and only now and then. They are the article\'s words: never put them in the mouth of a person or body it mentions, unless the article itself quotes them as saying it.',

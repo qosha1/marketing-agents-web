@@ -27,6 +27,11 @@ describe('a source sentence copied', () => {
     expect(found('From 1 September 2027, says the office, sellers might have to comply.')).toEqual([]);
   });
 
+  it('is not a sentence that is mostly official names', () => {
+    const list = 'The schemes are the Forest Stewardship Council and the Programme for Endorsement of Forest Certification.';
+    expect(copiedSentences([list], [list])).toEqual([]);
+  });
+
   it('is not what stands in quotation marks', () => {
     expect(found('It said “the office says the rule may apply from 1 September 2027”.')).toEqual([]);
     expect(found('It said "The office says the rule may apply from 1 September 2027. Firms get a further six months."')).toEqual([]);

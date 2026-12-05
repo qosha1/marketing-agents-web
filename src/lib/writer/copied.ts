@@ -1,7 +1,8 @@
 /** A whole or near-whole source sentence copied unquoted, found by code. Pure. */
 
-/** Shorter sentences are headings and set phrases, which have no other wording. */
-const SHORTEST_SENTENCE = 6;
+/** With fewer words of its own, a sentence is a heading, a set phrase or a list of names. */
+const SHORTEST_SENTENCE = 4;
+const LITTLE = new Set('a an and are as at be by for in is it of on or the to was were with'.split(' '));
 /** Words count as copied in stretches of this many; fewer happen by themselves. */
 const STRETCH = 4;
 /** This much of a source sentence, copied, is near enough the whole of it. */
@@ -29,15 +30,22 @@ const SEGMENTER = new Intl.Segmenter('en', { granularity: 'sentence' });
 const sentences = (text: string): string[] =>
   text.split('\n').flatMap((line) => [...SEGMENTER.segment(line)].map((s) => s.segment.trim()).filter(Boolean));
 
-/** How much of a source sentence stands, in stretches, in these unquoted words. */
-function shareHeld(source: string[], draft: string[]): number {
+/** A name, title or little joining word: there is no other way to put it. */
+const fixed = (text: string, word: Word, index: number) =>
+  LITTLE.has(word.plain) || (index > 0 && /^\p{Lu}/u.test(text.slice(word.start, word.end)));
+
+/**
+ * How much of a source sentence stands, in stretches, in these unquoted words.
+ * Names, titles and joining words have no other wording, so they count neither way.
+ */
+function shareHeld(source: string[], names: Set<number>, draft: string[]): number {
   const held = ` ${draft.join(' ')} `;
   const covered = new Set<number>();
   for (let from = 0; from + STRETCH <= source.length; from += 1) {
     if (!held.includes(` ${source.slice(from, from + STRETCH).join(' ')} `)) continue;
     for (let i = from; i < from + STRETCH; i += 1) covered.add(i);
   }
-  return covered.size / source.length;
+  return [...covered].filter((i) => !names.has(i)).length / (source.length - names.size);
 }
 
 export interface Copy {
@@ -51,8 +59,11 @@ export interface Copy {
 export function copiedSentences(parts: string[], sources: string[]): Copy[] {
   const held = sources
     .flatMap(sentences)
-    .map((original) => ({ original, said: words(original).map((w) => w.plain) }))
-    .filter(({ said }) => said.length >= SHORTEST_SENTENCE);
+    .map((original) => {
+      const all = words(original);
+      return { original, said: all.map((w) => w.plain), names: new Set(all.flatMap((w, i) => (fixed(original, w, i) ? [i] : []))) };
+    })
+    .filter(({ said, names }) => said.length - names.size >= SHORTEST_SENTENCE);
   const found = parts.flatMap((part) => {
     // Quoted passages are marked already. Blanked, not removed, so places stay;
     // and before splitting, as one quote may hold several sentences.
@@ -61,7 +72,7 @@ export function copiedSentences(parts: string[], sources: string[]): Copy[] {
       ({ at, out }, line) => {
         for (const { segment, index } of SEGMENTER.segment(blanked.slice(at, at + line.length))) {
           const own = words(segment).map((w) => w.plain);
-          const copied = held.find(({ said }) => shareHeld(said, own) >= NEAR_WHOLE);
+          const copied = held.find(({ said, names }) => shareHeld(said, names, own) >= NEAR_WHOLE);
           if (copied) out.push({ sentence: line.slice(index, index + segment.length).trim(), original: copied.original });
         }
         return { at: at + line.length + 1, out };
