@@ -26,8 +26,9 @@ const cols = (): ColumnConfig<TopicRow>[] => [
     sortable: true,
     cell: (r) => (
       <div className="min-w-0">
-        <div className="truncate font-medium text-neutral-900">{r.title}</div>
-        {r.angle ? <div className="truncate text-xs text-neutral-500">{r.angle}</div> : null}
+        {/* Wraps: an unbroken line widens the table and pushes the other columns off screen. */}
+        <div className="line-clamp-2 whitespace-normal font-medium text-neutral-900">{r.title}</div>
+        {r.angle ? <div className="line-clamp-2 whitespace-normal text-xs text-neutral-500">{r.angle}</div> : null}
       </div>
     ),
   },
