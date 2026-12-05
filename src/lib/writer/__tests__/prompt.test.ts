@@ -27,7 +27,6 @@ describe('what the writer is told', () => {
   it('asks for its own words, short short parts, and no talk about the input', () => {
     expect(SYSTEM_PROMPT).toMatch(/in your own words/);
     expect(SYSTEM_PROMPT).toMatch(/under 160 characters/);
-    expect(SYSTEM_PROMPT).toMatch(/never mention the summary, extent/);
   });
 
   it('keeps a caveat with its figure', () => {
@@ -39,17 +38,15 @@ describe('what the writer is told', () => {
     expect(SYSTEM_PROMPT).toMatch(/never say who is affected/i);
   });
 
-  it('sends the brief, the topic and the stored text, saying what kind of text it is', () => {
+  it('sends the brief, the topic and the stored text, with nothing to remark on', () => {
     const sent = userPrompt(project, topic, [full, summary, cut]);
     expect(sent).toContain('"brand_voice":"Plain"');
     expect(sent).not.toContain('unused');
     expect(sent).toContain('A draft rule may require a symbol.');
     const sources = JSON.parse(sent.split('SOURCES (JSON data):\n')[1].split('\n')[0]);
-    expect(sources.map((s: { text: string; extent: string }) => [s.text, s.extent])).toEqual([
-      ['The whole article.', 'excerpt'],
-      ['A fee may rise.', 'summary only'],
-      ['Start of it.', 'excerpt, cut short'],
-    ]);
+    // How much of an article was read is shown to the person (draftSources), not to the model.
+    expect(sources.map((s: object) => Object.keys(s))).toEqual([['title', 'text'], ['title', 'text'], ['title', 'text']]);
+    expect(sources.map((s: { text: string }) => s.text)).toEqual(['The whole article.', 'A fee may rise.', 'Start of it.']);
   });
 
   it('caps one source', () => {
@@ -57,7 +54,7 @@ describe('what the writer is told', () => {
     const sent = userPrompt(project, topic, [long]);
     expect(sent).toContain('x'.repeat(MAX_SOURCE_CHARS));
     expect(sent).not.toContain('x'.repeat(MAX_SOURCE_CHARS + 1));
-    expect(sent).toContain('excerpt, cut short');
+    expect(draftSources([long])[0]).toContain('(cut short)');
   });
 
   it('keeps a redraft note apart from the sources, and the rejected draft out of them', () => {

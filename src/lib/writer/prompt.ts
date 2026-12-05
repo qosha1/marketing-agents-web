@@ -25,7 +25,6 @@ export const SYSTEM_PROMPT = [
   'A caveat about what a figure can show goes wherever the figure goes, in every part; if there is no room for the caveat, leave the figure out.',
   'How many were asked is not how many answered one way: never give the first as the number who said something.',
   'Do not remark on a source\'s choice of words.',
-  'The extent of a source is for you alone: never mention the summary, extent or input in the draft.',
   'Answer with JSON only: {"title":string,"blog":string,"linkedin":string,"meta_description":string,"tags":[string]}.',
 ].join('\n');
 
@@ -42,11 +41,7 @@ export function userPrompt(
   const brief = BRIEF_FIELDS.map((field) => [field, text(project.data[field])]).filter(([, value]) => value);
   const sources = documents.map((d) => {
     const content = text(d.data.content);
-    return {
-      title: text(d.data.title),
-      text: (content || text(d.data.snippet)).slice(0, MAX_SOURCE_CHARS),
-      extent: !content ? 'summary only' : isCut(d) ? 'excerpt, cut short' : 'excerpt',
-    };
+    return { title: text(d.data.title), text: (content || text(d.data.snippet)).slice(0, MAX_SOURCE_CHARS) };
   });
   return [
     `PROJECT: ${text(project.data.name) || project.name}`,
