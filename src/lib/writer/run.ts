@@ -112,7 +112,10 @@ export async function prepareDraft(
 async function withText(tenant: TenantPort, document: Row): Promise<Row> {
   if (text(document.data.content)) return document;
   // Any failure to read means writing from the summary, which the draft's sources say.
-  const article = await tenant.readArticle(document.id).catch(() => null);
+  const article = await tenant.readArticle(document.id).catch((error: unknown) => {
+    console.warn('[write-draft] could not read a document', { document: document.id, status: (error as TenantError).status });
+    return null;
+  });
   if (!article?.readable) return document;
   return { ...document, data: { ...document.data, content: article.content, content_cut: article.cut } };
 }

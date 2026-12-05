@@ -90,6 +90,6 @@ export function tenantAs(auth: string): TenantPort {
     },
     targets: async (relType, source) =>
       (await pages<{ target: string }>('relationships', { rel_type: relType, source })).map((edge) => edge.target),
-    readArticle: (id) => call<ArticleText>(`documents/${id}/read/`, 'POST'),
+    readArticle: (id) => call<ArticleText>(`documents/${id}/read`, 'POST'),
   };
 }

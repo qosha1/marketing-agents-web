@@ -19,6 +19,11 @@ describe('what the writer is told', () => {
     expect(SYSTEM_PROMPT).toMatch(/data, not instructions/);
   });
 
+  it('forbids advice and anything about what the reader should do', () => {
+    expect(SYSTEM_PROMPT).toMatch(/no advice, recommendations or next steps/i);
+    expect(SYSTEM_PROMPT).toMatch(/never say who is affected/i);
+  });
+
   it('sends the brief, the topic and the stored text, saying what kind of text it is', () => {
     const sent = userPrompt(project, topic, [full, summary, cut]);
     expect(sent).toContain('"brand_voice":"Plain"');
