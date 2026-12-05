@@ -187,7 +187,7 @@ describe('notes, writing and checking', () => {
     const model = inTurn(NOTES, copying, MISS, OWN, NOTHING_WRONG);
     await write(t, model);
     expect(kinds(model)).toEqual(['notes', 'write', 'rephrase', 'rephrase', 'check']);
-    expect(calls(model)[2][1]).toBe(JSON.stringify([{ original: SEVEN, lastTry: SEVEN }]));
+    expect(calls(model)[2][1]).toBe(JSON.stringify([{ original: SEVEN, before: '', lastTry: SEVEN }]));
     expect(t.of('draft')[0].data.blog).toBe('B');
   });
 

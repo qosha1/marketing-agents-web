@@ -113,7 +113,7 @@ export async function prepareDraft(
           const copies = copiedFrom(draft, sources);
           if (!copies.length) return;
           await record('running');
-          draft = applyRewrites(draft, copies, await ask('rephrase', REPHRASE_PROMPT, rephrasePrompt(copies)));
+          draft = applyRewrites(draft, copies, await ask('rephrase', REPHRASE_PROMPT, rephrasePrompt(draft, copies)));
         }
       };
       await rephrase();
