@@ -167,24 +167,22 @@ describe('the checking pass', () => {
   const SEVEN = 'One two three four five six seven eight.';
   const copying = JSON.stringify({ ...ANSWER, blog: SEVEN });
 
-  it('has wording the check left copied reworded last, so nothing puts it back', async () => {
+  it('rewords copied wording before the check, and checks every rewording', async () => {
     const t = setup();
     t.articles.set(t.one.id, { content: SEVEN });
-    const model = inTurn(FIRST, copying, JSON.stringify({ ...ANSWER, blog: 'Reworded.' }));
+    const model = inTurn(copying, FIRST, JSON.stringify({ ...ANSWER, blog: 'Checked.' }));
     await write(t, model);
-    expect(calls(model)).toHaveLength(3);
-    expect(calls(model)[2][0]).toMatch(/Reword/);
-    expect(t.of('draft')[0].data.blog).toBe('Reworded.');
+    expect(calls(model).map((call) => /^You are given/.test(call[0]))).toEqual([false, true, false]);
+    expect(t.of('draft')[0].data.blog).toBe('Checked.');
   });
 
-  it('tries twice and keeps whichever copies least', async () => {
+  it('goes round once more when the check leaves copied wording, and ends on a check', async () => {
     const t = setup();
-    t.articles.set(t.one.id, { content: `${SEVEN} Nine ten eleven twelve thirteen fourteen fifteen sixteen.` });
-    const both = JSON.stringify({ ...ANSWER, blog: `${SEVEN} Nine ten eleven twelve thirteen fourteen fifteen sixteen.` });
-    const model = inTurn(FIRST, both, copying, both);
+    t.articles.set(t.one.id, { content: SEVEN });
+    const model = inTurn(FIRST, copying, FIRST, JSON.stringify({ ...ANSWER, blog: 'Checked.' }));
     await write(t, model);
-    expect(calls(model)).toHaveLength(4);
-    expect(t.of('draft')[0].data.blog).toBe(SEVEN);
+    expect(calls(model).map((call) => /^You are given/.test(call[0]))).toEqual([false, false, true, false]);
+    expect(t.of('draft')[0].data.blog).toBe('Checked.');
   });
 
   it.each([

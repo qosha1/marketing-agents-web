@@ -10,6 +10,7 @@ export const CHECK_PROMPT = [
   'Check who each statement is given to: what the source says in its own voice is not something a party it mentions said.',
   'Check what each number and group refers to: the people asked are not the people who answered a certain way.',
   'Check that no hedge, limit or condition on a fact was dropped, in the short post too.',
+  'Rewording often shifts meaning, so look for it: no cause ("led to", "resulted in") where the source only gives what happened; "ask" is not "require", "before" is not "on or before"; a thing keeps the name the source gives it and gains no purpose; "those dates" and "this figure" point at the same thing as in the source; a detail said by or about one group is not moved to another.',
   'Check the verbs: what someone said, reported or proposed was not found, shown or decided.',
   'Remove any sentence about the input or about what a source leaves unsaid unless the source says that itself. Fix doubled words, and do not tack the same attribution on sentence after sentence.',
   'Then take the LinkedIn post again: for every figure or finding they keep, look for any caveat in the sources that limits it, and either add that caveat or remove the figure or finding.',
@@ -30,9 +31,6 @@ export const REWORD_PROMPT = [
 
 export const copiedFrom = (draft: WrittenDraft, sources: string[]): string[] =>
   [draft.title, draft.blog, draft.linkedin].flatMap((part) => copiedRuns(part, sources));
-
-export const copiedWords = (draft: WrittenDraft, sources: string[]): number =>
-  copiedFrom(draft, sources).reduce((total, run) => total + run.split(/\s+/).length, 0);
 
 export function checkPrompt(input: string, draft: WrittenDraft, sources: string[]): string {
   const { title, blog, linkedin, tags } = draft;
