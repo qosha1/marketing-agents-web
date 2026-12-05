@@ -41,6 +41,7 @@ export function userPrompt(
   topic: Row,
   documents: Row[],
   redraft?: { note: string; rejected: string },
+  notes?: string[],
 ): string {
   const brief = BRIEF_FIELDS.map((field) => [field, text(project.data[field])]).filter(([, value]) => value);
   const sources = documents.map((d) => {
@@ -51,8 +52,10 @@ export function userPrompt(
     `PROJECT: ${text(project.data.name) || project.name}`,
     `BRIEF: ${JSON.stringify(Object.fromEntries(brief))}`,
     `TOPIC: ${JSON.stringify({ title: text(topic.data.title) || topic.name, angle: text(topic.data.angle) })}`,
-    'SOURCES (JSON data):',
-    JSON.stringify(sources),
+    // The writing step is given the notes in place of the sources' own words.
+    ...(notes
+      ? ['NOTES ON THE SOURCES (JSON data, all you may state):', JSON.stringify(notes)]
+      : ['SOURCES (JSON data):', JSON.stringify(sources)]),
     ...(redraft
       ? [
           `NOTE FROM THE PERSON: ${JSON.stringify(redraft.note.trim())}`,

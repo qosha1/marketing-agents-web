@@ -8,9 +8,11 @@ import type { ModelPort } from '@/lib/suggest/model';
 
 const ANSWER = { title: 'T', blog: 'B', linkedin: 'L', tags: ['x'] };
 const NOTHING_WRONG = JSON.stringify({ fixes: [] });
+const NOTES = JSON.stringify({ notes: ['symbol: a draft, may'] });
 const answers = (content = JSON.stringify(ANSWER)): ModelPort => ({
   generate: vi.fn(async (system: string) => ({
-    content: system.startsWith('You check') ? NOTHING_WRONG : content, promptTokens: 10, completionTokens: 5,
+    content: system.startsWith('You check') ? NOTHING_WRONG : system.startsWith('You take notes') ? NOTES : content,
+    promptTokens: 10, completionTokens: 5,
   })),
 });
 
@@ -103,7 +105,7 @@ describe('writing one draft', () => {
     const first = await prepareDraft({ tenant: t.port, model }, { topicId: t.topic.id, trigger: 'generate_button' });
     await expect(write(t, model)).resolves.toBe('queued');
     if (first.status === 'started') await first.work();
-    expect(model.generate).toHaveBeenCalledTimes(2); // one run: write, then check
+    expect(model.generate).toHaveBeenCalledTimes(3); // one run: notes, write, check
   });
 });
 
@@ -138,7 +140,7 @@ describe('refusals and failures', () => {
   });
 });
 
-describe('rewording and checking', () => {
+describe('notes, writing and checking', () => {
   const SEVEN = 'One two three four five six seven eight.';
   const FIRST = JSON.stringify(ANSWER);
   const copying = JSON.stringify({ ...ANSWER, blog: SEVEN });
@@ -148,52 +150,57 @@ describe('rewording and checking', () => {
     return { generate: vi.fn(async () => ({ content: contents[turn++], promptTokens: 10, completionTokens: 5 })) };
   };
   const calls = (model: ModelPort) => vi.mocked(model.generate).mock.calls;
-  const kinds = (model: ModelPort) =>
-    calls(model).map(([system]) => (system.startsWith('You check') ? 'check' : system.startsWith('You are given') ? 'reword' : 'write'));
-  const copyingSetup = () => {
-    const t = setup();
-    t.articles.set(t.one.id, { content: SEVEN });
-    return t;
-  };
+  const kinds = (model: ModelPort) => calls(model).map(([system]) =>
+    system.startsWith('You take notes') ? 'notes' : system.startsWith('You check') ? 'check' : system.startsWith('Some') ? 'rephrase' : 'write');
 
-  it('checks against the same input, and mends only what it names', async () => {
+  it('writes from the notes alone, and checks against the sources', async () => {
+    const t = setup();
+    const model = inTurn(NOTES, FIRST, NOTHING_WRONG);
+    await write(t, model);
+    expect(kinds(model)).toEqual(['notes', 'write', 'check']);
+    const [notes, writing, check] = calls(model).map((call) => call[1]);
+    expect(notes).toContain('The whole first article.');
+    expect(writing).toContain('symbol: a draft, may');
+    expect(writing).not.toContain('The whole first article.');
+    expect(writing).not.toContain('Body 2');
+    expect(check).toContain('The whole first article.');
+    expect(calls(model).map((call) => call[2])).toEqual(Array(3).fill({ effort: 'medium' }));
+  });
+
+  it('mends only what the check names', async () => {
     const t = setup();
     const blog = 'It may happen. It will rain.';
-    const model = inTurn(JSON.stringify({ ...ANSWER, blog }), fixes([' It will rain.', '']));
-    await write(t, model);
-    const [first, second] = calls(model);
-    expect(second[1]).toContain(first[1]);
-    expect([first[2], second[2]]).toEqual([{ effort: 'medium' }, { effort: 'medium' }]);
+    await write(t, inTurn(NOTES, JSON.stringify({ ...ANSWER, blog }), fixes([' It will rain.', ''])));
     expect(t.of('draft')[0].data).toMatchObject({ blog: 'It may happen.', linkedin: 'L', seo: { meta_description: 'It may happen.' } });
   });
 
-  it('rewords, rephrases what is left, checks, and quotes what still stands', async () => {
-    const t = copyingSetup();
-    const model = inTurn(copying, copying, JSON.stringify({ fixes: [{ from: 'Not there.', to: 'x' }] }), NOTHING_WRONG);
+  it('rephrases a copied sentence, and quotes one that stays', async () => {
+    const t = setup();
+    t.articles.set(t.one.id, { content: SEVEN });
+    const model = inTurn(NOTES, copying, fixes(['Not there.', 'x']), NOTHING_WRONG);
     await write(t, model);
-    expect(calls(model).map(([system]) => system.split(/[ ,.]/)[0])).toEqual(['You', 'You', 'Some', 'You']);
+    expect(kinds(model)).toEqual(['notes', 'write', 'rephrase', 'check']);
     expect(calls(model)[2][1]).toContain(`SENTENCES (JSON data): ["${SEVEN}"]`);
+    expect(calls(model)[3][1]).toContain('COPIED (JSON data): ["One two three four five six seven eight"]');
     expect(t.of('draft')[0].data.blog).toContain('“One two three four five six seven eight” (the source’s words).');
   });
 
-  it('skips the rephrase once nothing is copied', async () => {
-    const t = copyingSetup();
-    const model = inTurn(copying, FIRST, NOTHING_WRONG);
+  it('asks the check once more when its fixes match nothing', async () => {
+    const t = setup();
+    const model = inTurn(NOTES, FIRST, fixes(['Nowhere.', 'x']), NOTHING_WRONG);
     await write(t, model);
-    expect(kinds(model)).toEqual(['write', 'reword', 'check']);
-    expect(calls(model)[1][1]).toContain('COPIED (JSON data): ["One two three four five six seven eight"]');
-    expect(t.of('draft')[0].data.blog).toBe('B');
+    expect(kinds(model)).toEqual(['notes', 'write', 'check', 'check']);
+    expect(t.of('draft')).toHaveLength(1);
   });
 
   it.each([
-    ['does not answer', () => Promise.reject(new Error('down'))],
-    ['sends back something unusable', async () => ({ content: 'no', promptTokens: 1, completionTokens: 1 })],
-    ['names words the draft does not have', async () => ({ content: fixes(['Nowhere.', 'x']), promptTokens: 1, completionTokens: 1 })],
-    ['empties a part', async () => ({ content: fixes(['L', '']), promptTokens: 1, completionTokens: 1 })],
-  ])('stores nothing when the check %s', async (_, second) => {
+    ['notes are empty', [JSON.stringify({ notes: [] })]],
+    ['check is not JSON twice', [NOTES, FIRST, 'no', 'no']],
+    ['check names words the draft does not have twice', [NOTES, FIRST, fixes(['Nowhere.', 'x']), fixes(['Nowhere.', 'x'])]],
+    ['check empties a part twice', [NOTES, FIRST, fixes(['L', '']), fixes(['L', ''])]],
+  ])('stores nothing when the %s', async (_, contents) => {
     const t = setup();
-    const generate = vi.fn().mockResolvedValueOnce({ content: FIRST, promptTokens: 1, completionTokens: 1 }).mockImplementationOnce(second);
-    await write(t, { generate });
+    await write(t, inTurn(...contents));
     expect(t.of('draft')).toEqual([]);
     expect(record(t).last_status).toBe('failed');
   });

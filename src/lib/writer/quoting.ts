@@ -27,7 +27,8 @@ function quoted(sentence: string, sources: string[]): string {
 
 /** The last step, in code: nothing copied is stored unmarked. The title is left as written. */
 export function quoteLeftovers(draft: WrittenDraft, sources: string[]): WrittenDraft {
-  const mark = (part: string) => sentences(part).reduce((text, s) => text.replace(s, () => quoted(s, sources)), part);
+  // By paragraph, not sentence: a copied run may cross from one into the next.
+  const mark = (part: string) => part.split('\n').map((line) => quoted(line, sources)).join('\n');
   const blog = mark(draft.blog);
   return { ...draft, blog, linkedin: mark(draft.linkedin), metaDescription: firstSentence(blog) };
 }

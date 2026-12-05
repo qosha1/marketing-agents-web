@@ -22,16 +22,6 @@ export const CHECK_PROMPT = [
   'Answer with JSON only: {"fixes":[{"from":string,"to":string}]}. "from" is copied letter for letter from the draft. "to" replaces it, in your own words and not the source\'s sentence, or is empty to remove it. Nothing wrong means {"fixes":[]}.',
 ].join('\n');
 
-export const REWORD_PROMPT = [
-  'You are given a draft that repeats its sources\' wording. Reword it, keeping to these rules:',
-  SYSTEM_PROMPT,
-  'COPIED lists the phrases to get rid of. Rebuild every sentence that holds one: lead with a different part of it, merge or split sentences, change the order of the points. Swapping a word or two is not enough.',
-  'A sentence that cannot be said another way without changing its meaning may be quoted exactly, as the article\'s words.',
-  'Keep every fact, number, date, condition, hedge and attribution exactly as strong as it was. Add nothing.',
-  'Before answering, hold each rebuilt sentence against the sources: the same people, the same figures, the same certainty.',
-  'Answer with the whole draft in the same JSON shape.',
-].join('\n');
-
 export const REPHRASE_PROMPT = [
   'Some sentences of a draft still use their sources\' wording. Say each one again, keeping to these rules:',
   SYSTEM_PROMPT,
