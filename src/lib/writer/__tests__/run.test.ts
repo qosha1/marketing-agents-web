@@ -151,7 +151,7 @@ describe('notes, writing and checking', () => {
   };
   const calls = (model: ModelPort) => vi.mocked(model.generate).mock.calls;
   const kinds = (model: ModelPort) => calls(model).map(([system]) =>
-    system.startsWith('You take notes') ? 'notes' : system.startsWith('You check') ? 'check' : system.startsWith('Some') ? 'rephrase' : 'write');
+    system.startsWith('You take notes') ? 'notes' : system.startsWith('You check') ? 'check' : system.startsWith('Each item') ? 'rephrase' : 'write');
 
   it('writes from the notes alone, and checks against the sources', async () => {
     const t = setup();
@@ -174,15 +174,39 @@ describe('notes, writing and checking', () => {
     expect(t.of('draft')[0].data).toMatchObject({ blog: 'It may happen.', linkedin: 'L', seo: { meta_description: 'It may happen.' } });
   });
 
-  it('rephrases a copied sentence, and quotes one that stays', async () => {
+  const copyingSetup = () => {
     const t = setup();
     t.articles.set(t.one.id, { content: SEVEN });
-    const model = inTurn(NOTES, copying, fixes(['Not there.', 'x']), NOTHING_WRONG);
+    return t;
+  };
+  const OWN = JSON.stringify({ out: ['B'] });
+  const MISS = JSON.stringify({ out: [] });
+
+  it('rephrases a copied sentence against its source until none is left', async () => {
+    const t = copyingSetup();
+    const model = inTurn(NOTES, copying, MISS, OWN, NOTHING_WRONG);
     await write(t, model);
-    expect(kinds(model)).toEqual(['notes', 'write', 'rephrase', 'check']);
-    expect(calls(model)[2][1]).toContain(`SENTENCES (JSON data): ["${SEVEN}"]`);
-    expect(calls(model)[3][1]).toContain('COPIED (JSON data): ["One two three four five six seven eight"]');
-    expect(t.of('draft')[0].data.blog).toContain('“One two three four five six seven eight” (the source’s words).');
+    expect(kinds(model)).toEqual(['notes', 'write', 'rephrase', 'rephrase', 'check']);
+    expect(calls(model)[2][1]).toBe(JSON.stringify([{ original: SEVEN, lastTry: SEVEN }]));
+    expect(t.of('draft')[0].data.blog).toBe('B');
+  });
+
+  it('rephrases again what the check brought back', async () => {
+    const t = copyingSetup();
+    const model = inTurn(NOTES, FIRST, fixes(['B', SEVEN]), OWN);
+    await write(t, model);
+    expect(kinds(model)).toEqual(['notes', 'write', 'check', 'rephrase']);
+    expect(t.of('draft')[0].data.blog).toBe('B');
+  });
+
+  it('stores nothing that still copies a source sentence', async () => {
+    const t = copyingSetup();
+    const model = inTurn(NOTES, copying, MISS, MISS, MISS, NOTHING_WRONG, MISS, MISS, MISS);
+    await write(t, model);
+    expect(calls(model)[5][1]).toContain(`COPIED (JSON data): ["${SEVEN}"]`);
+    expect(model.generate).toHaveBeenCalledTimes(9);
+    expect(t.of('draft')).toEqual([]);
+    expect(record(t).last_status).toBe('failed');
   });
 
   it('asks the check once more when its fixes match nothing', async () => {

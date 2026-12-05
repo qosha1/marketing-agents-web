@@ -1,24 +1,35 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 
-import { copiedRuns, misquotes } from '../copied';
+import { copiedSentences, misquotes } from '../copied';
 
 const SOURCE = 'The office says the rule may apply from 1 September 2027. Firms get a further six months.';
+const found = (draft: string) => copiedSentences([draft], [SOURCE]).map((copy) => copy.sentence);
 
-describe('wording taken from a source', () => {
-  it('finds each unquoted run, whatever its punctuation and case', () => {
-    const draft = 'Note: the Office says, the rule may apply from 1 September 2027 and more.';
-    expect(copiedRuns(draft, [SOURCE])).toEqual(['the Office says, the rule may apply from 1 September 2027']);
+describe('a source sentence copied', () => {
+  it('is found whole, whatever its punctuation and case', () => {
+    expect(found('Fine. The Office says, the rule may apply from 1 September 2027!')).toEqual([
+      'The Office says, the rule may apply from 1 September 2027!',
+    ]);
+    expect(found('Note that firms get a further six months.')).toEqual(['Note that firms get a further six months.']);
   });
 
-  it('does not count a quoted passage, or a run shorter than eight words', () => {
-    expect(copiedRuns('It said “the rule may apply from 1 September 2027”.', [SOURCE])).toEqual([]);
-    expect(copiedRuns('It said "the rule may apply from 1 September 2027".', [SOURCE])).toEqual([]);
-    expect(copiedRuns('Small firms get a further six weeks.', [SOURCE])).toEqual([]);
+  it('says which source sentence was copied', () => {
+    expect(copiedSentences(['Note that firms get a further six months.'], [SOURCE])[0].original).toBe('Firms get a further six months.');
   });
 
-  it('does not join the words on either side of a quote', () => {
-    expect(copiedRuns('the rule may “perhaps” apply from 1 September 2027', [SOURCE])).toEqual([]);
+  it('is found near whole, with a word changed', () => {
+    expect(found('The office states the rule may apply from 1 September 2027.')).toHaveLength(1);
+  });
+
+  it('is not a repeated name, date or short phrase', () => {
+    expect(found('Nothing is fixed, but the rule may apply from next year.')).toEqual([]);
+    expect(found('From 1 September 2027, says the office, sellers might have to comply.')).toEqual([]);
+  });
+
+  it('is not what stands in quotation marks', () => {
+    expect(found('It said “the office says the rule may apply from 1 September 2027”.')).toEqual([]);
+    expect(found('It said "The office says the rule may apply from 1 September 2027. Firms get a further six months."')).toEqual([]);
   });
 
   it('names a quotation that is in no source', () => {

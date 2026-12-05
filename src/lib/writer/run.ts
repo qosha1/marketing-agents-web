@@ -10,10 +10,11 @@ import type { ModelPort } from '@/lib/suggest/model';
 import { UnusableAnswer } from '@/lib/suggest/prompt';
 import { TenantError, type Row, type TenantPort } from '@/lib/suggest/tenant';
 
-import { applyFixes, CHECK_PROMPT, checkPrompt, copiedFrom, REPHRASE_PROMPT, rephrasePrompt } from './check';
+import { applyFixes, applyRewrites, CHECK_PROMPT, checkPrompt, copiedFrom, REPHRASE_PROMPT, rephrasePrompt } from './check';
 import { NOTES_PROMPT, readNotes } from './notes';
-import { copiedSentences, quoteLeftovers } from './quoting';
 import { draftSources, readDraft, sourceTexts, SYSTEM_PROMPT, userPrompt, type WrittenDraft } from './prompt';
+
+const REPHRASES = 3;
 
 export const RUN_TYPE = 'writing_run';
 const SOURCE_KEYS = ['source_1', 'source_2', 'source_3'];
@@ -106,12 +107,17 @@ export async function prepareDraft(
       await record('running');
       const fromNotes = userPrompt(project, topic, read, request.redraft, notes);
       let draft = readDraft(await ask('write', SYSTEM_PROMPT, fromNotes));
-      const left = copiedSentences(draft, sources);
-      if (left.length > 0) {
-        await record('running');
-        draft = applyFixes(draft, await ask('rephrase', REPHRASE_PROMPT, rephrasePrompt(fromNotes, left)), { mayMiss: true });
-      }
-      // Last of the model's work, against the sources themselves; it only mends.
+      // Copies are rewritten against the sentence copied; each pass leaves fewer.
+      const rephrase = async () => {
+        for (let tries = 0; tries < REPHRASES; tries += 1) {
+          const copies = copiedFrom(draft, sources);
+          if (!copies.length) return;
+          await record('running');
+          draft = applyRewrites(draft, copies, await ask('rephrase', REPHRASE_PROMPT, rephrasePrompt(copies)));
+        }
+      };
+      await rephrase();
+      // Against the sources themselves; it only mends.
       const check = async () => {
         await record('running');
         return applyFixes(draft, await ask('check', CHECK_PROMPT, checkPrompt(input, draft, sources)));
@@ -121,7 +127,9 @@ export async function prepareDraft(
         if (error instanceof UnusableAnswer) return check();
         throw error;
       });
-      draft = quoteLeftovers(draft, sources);
+      await rephrase(); // a fix may have brought a source's wording back
+      // A source's sentence is never stored as the draft's own.
+      if (copiedFrom(draft, sources).length > 0) throw new UnusableAnswer();
       await store(tenant, topic, path, request, draft, read);
       await record('done');
     } catch (error) {
