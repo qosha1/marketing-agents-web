@@ -11,7 +11,7 @@ import { UnusableAnswer } from '@/lib/suggest/prompt';
 import { TenantError, type Row, type TenantPort } from '@/lib/suggest/tenant';
 
 import { CHECK_PROMPT, checkPrompt } from './check';
-import { draftSources, readDraft, SYSTEM_PROMPT, userPrompt, type WrittenDraft } from './prompt';
+import { draftSources, readDraft, sourceTexts, SYSTEM_PROMPT, userPrompt, type WrittenDraft } from './prompt';
 
 export const RUN_TYPE = 'writing_run';
 const SOURCE_KEYS = ['source_1', 'source_2', 'source_3'];
@@ -101,7 +101,7 @@ export async function prepareDraft(
       const input = userPrompt(project, topic, read, request.redraft);
       const first = await ask('write', SYSTEM_PROMPT, input);
       await record('running');
-      await store(tenant, topic, path, request, await ask('check', CHECK_PROMPT, checkPrompt(input, first)), read);
+      await store(tenant, topic, path, request, await ask('check', CHECK_PROMPT, checkPrompt(input, first, sourceTexts(read))), read);
       await record('done');
     } catch (error) {
       console.error('[write-draft] failed', { topic: topic.id, kind: (error as Error).constructor.name });

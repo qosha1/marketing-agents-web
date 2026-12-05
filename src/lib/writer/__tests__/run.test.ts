@@ -154,6 +154,14 @@ describe('the checking pass', () => {
     expect([first[2], second[2]]).toEqual([{ effort: 'medium' }, { effort: 'medium' }]);
   });
 
+  it('tells the check which wording was copied from a source', async () => {
+    const t = setup();
+    t.articles.set(t.one.id, { content: 'One two three four five six seven.' });
+    const model = inTurn(JSON.stringify({ ...ANSWER, blog: 'So: one two three four five six, it said.' }), FIRST);
+    await write(t, model);
+    expect(vi.mocked(model.generate).mock.calls[1][1]).toContain('COPIED (JSON data): ["one two three four five six"]');
+  });
+
   it.each([
     ['does not answer', () => Promise.reject(new Error('down'))],
     ['sends back something unusable', async () => ({ content: 'no', promptTokens: 1, completionTokens: 1 })],

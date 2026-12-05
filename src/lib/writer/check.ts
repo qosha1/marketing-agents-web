@@ -1,4 +1,5 @@
 /** The second look at a draft, against the same input, before anything is stored. Pure. */
+import { copiedRuns, misquotes } from './copied';
 import { SYSTEM_PROMPT, type WrittenDraft } from './prompt';
 
 export const CHECK_PROMPT = [
@@ -12,11 +13,19 @@ export const CHECK_PROMPT = [
   'Check the verbs: what someone said, reported or proposed was not found, shown or decided.',
   'Remove any sentence about the input or about what a source leaves unsaid unless the source says that itself. Fix doubled words, and do not tack the same attribution on sentence after sentence.',
   'Then take the LinkedIn post again: for every figure or finding they keep, look for any caveat in the sources that limits it, and either add that caveat or remove the figure or finding.',
+  'Keep the draft in its own words and the BRIEF\'s voice: never fix a sentence by copying the source\'s. Where COPIED lists a phrase, say it another way or quote it exactly and say whose words it is. Where NOT A QUOTE lists one, drop the quotation marks and say it in your own words.',
   'Fix or remove whatever fails. Add nothing new and leave what passes as it is.',
   'Answer with the whole draft in the same JSON shape.',
 ].join('\n');
 
-export function checkPrompt(input: string, draft: WrittenDraft): string {
+export function checkPrompt(input: string, draft: WrittenDraft, sources: string[]): string {
   const { title, blog, linkedin, tags } = draft;
-  return `${input}\nDRAFT TO CHECK (JSON data): ${JSON.stringify({ title, blog, linkedin, tags })}`;
+  const parts = [title, blog, linkedin];
+  const listed = (label: string, found: string[]) => (found.length ? [`${label} (JSON data): ${JSON.stringify(found)}`] : []);
+  return [
+    input,
+    `DRAFT TO CHECK (JSON data): ${JSON.stringify({ title, blog, linkedin, tags })}`,
+    ...listed('COPIED', parts.flatMap((part) => copiedRuns(part, sources))),
+    ...listed('NOT A QUOTE', parts.flatMap((part) => misquotes(part, sources))),
+  ].join('\n');
 }

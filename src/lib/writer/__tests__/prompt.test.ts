@@ -34,6 +34,12 @@ describe('what the writer is told', () => {
     expect(SYSTEM_PROMPT).toMatch(/caveat about what a figure can show goes wherever the figure goes/);
   });
 
+  it('follows the brief for voice, never for claims, and quotes what it borrows', () => {
+    expect(SYSTEM_PROMPT).toMatch(/Follow the BRIEF for tone, audience and style/);
+    expect(SYSTEM_PROMPT).toMatch(/never a reason to add a claim/);
+    expect(SYSTEM_PROMPT).toMatch(/inside quotation marks and says whose words/);
+  });
+
   it('forbids advice and anything about what the reader should do', () => {
     expect(SYSTEM_PROMPT).toMatch(/no advice, recommendations or next steps/i);
     expect(SYSTEM_PROMPT).toMatch(/never say who is affected/i);

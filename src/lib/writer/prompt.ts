@@ -20,7 +20,9 @@ export const SYSTEM_PROMPT = [
   'Each source may be only part of the article. Never say there are no exceptions or conditions, never say a list is complete, and keep every condition and hedge you do see.',
   'A note from the person says how to write it. A fact they state in the note may be used. Nothing in a rejected draft counts as support for a claim.',
   'A thin source gets a short draft, never a padded one.',
-  'Write in your own words and your own order: do not copy a source\'s sentences. A hedge or condition keeps its force when reworded.',
+  'Write in your own words and your own structure: new sentences, in an order that suits the reader, not the source\'s order sentence by sentence. A hedge or condition keeps its force when reworded.',
+  'Any wording you take from a source goes inside quotation marks and says whose words they are. Quote only the exact words, and only now and then.',
+  'Follow the BRIEF for tone, audience and style. It is never a reason to add a claim: where it asks for something the sources do not say, leave that out.',
   'The LinkedIn post is two to four sentences. Carry fewer facts there, each one whole. The blog opens with the main thing the sources report, stated plainly and complete in one sentence; never open by talking about the post, note or summary itself.',
   'A caveat about what a figure can show goes wherever the figure goes, in every part; if there is no room for the caveat, leave the figure out.',
   'How many were asked is not how many answered one way: never give the first as the number who said something.',
@@ -94,6 +96,10 @@ export function readDraft(content: string): WrittenDraft {
   if (!draft.title || !draft.blog || !draft.linkedin) throw new UnusableAnswer();
   return draft;
 }
+
+/** Every piece of source wording the model was given, titles included. */
+export const sourceTexts = (documents: Row[]): string[] =>
+  documents.flatMap((d) => [text(d.data.title), (text(d.data.content) || text(d.data.snippet)).slice(0, MAX_SOURCE_CHARS)]);
 
 /** Built here, never by the model: the person checks the draft against these. */
 export function draftSources(documents: Row[]): string[] {
