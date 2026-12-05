@@ -14,7 +14,7 @@ import { contentModel } from '@/lib/suggest/model';
 import { tenantFetch } from '@/lib/tenant-fetch';
 import { LIVE_WRITER_URL } from '@/lib/writer/choose';
 import { prepareDraft } from '@/lib/writer/run';
-import { POST } from '../route';
+import { GET, POST } from '../route';
 
 const model = { generate: vi.fn() };
 const work = vi.fn(async () => undefined);
@@ -127,5 +127,60 @@ describe('the shared-corpus deployment, as before', () => {
     expect(init.headers).toEqual({ 'content-type': 'application/json' });
     expect(init.body).toBe(JSON.stringify({ topic_ref: 't1', title: 'T', trigger: 'generate_button', triggered_by: 'a@b.test', scope_path: '/p' }));
     expect(prepareDraft).not.toHaveBeenCalled();
+  });
+});
+
+describe('writing again after a rejection (reviewer F1)', () => {
+  const draft = (id: string, status: string, extra: Record<string, unknown> = {}, created_at = '2026-12-01') => ({
+    id, entity_type: 'draft', created_at, data: { topic_ref: 't1', status, ...extra },
+  });
+  const withDrafts = (types: unknown[], drafts: unknown[]) => {
+    tenant(types);
+    const base = vi.mocked(tenantFetch).getMockImplementation()!;
+    vi.mocked(tenantFetch).mockImplementation(async (path, ...rest) =>
+      path.startsWith('entities?') ? ({ results: drafts, next: null } as never) : base(path, ...rest),
+    );
+  };
+
+  it('redrafts from the newest rejected draft when every draft is rejected', async () => {
+    withDrafts(PER_PROJECT, [
+      draft('old', 'rejected', { reject_reason: 'older note', blog: 'Older.' }, '2026-11-01'),
+      draft('new', 'rejected', { reject_reason: 'Shorter.', blog: 'Newer.' }, '2026-12-02'),
+    ]);
+    expect((await press()).status).toBe(202);
+    expect(vi.mocked(prepareDraft).mock.calls[0][1]).toMatchObject({
+      redraft: { draftId: 'new', note: 'Shorter.', rejected: 'Newer.' },
+    });
+  });
+
+  it('takes the note from the stored draft, never from the request', async () => {
+    withDrafts(PER_PROJECT, [draft('d', 'rejected')]);
+    await press();
+    expect(vi.mocked(prepareDraft).mock.calls[0][1].redraft).toEqual({ draftId: 'd', note: '', rejected: '' });
+  });
+
+  it('writes nothing while any draft is live', async () => {
+    withDrafts(PER_PROJECT, [draft('a', 'rejected'), draft('b', 'ready_for_review')]);
+    const res = await press();
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ reason: 'drafts_exist' });
+    expect(prepareDraft).not.toHaveBeenCalled();
+  });
+
+  it('is unchanged where our writer is not in use', async () => {
+    withDrafts(SHARED, [draft('a', 'rejected')]);
+    vi.mocked(contentModel).mockReturnValue(null);
+    expect((await press()).status).toBe(403);
+    expect(outside).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['our writer', PER_PROJECT, true],
+    ['the shared-corpus relay', SHARED, false],
+  ])('tells the app whether a rejected topic can be written again: %s', async (_name, types, redraft) => {
+    tenant(types);
+    const res = await GET(new Request('http://x/actions/generate-drafts', { headers: { authorization: 'Bearer t' } }));
+    expect(await res.json()).toEqual({ redraft });
+    expect(outside).not.toHaveBeenCalled();
   });
 });

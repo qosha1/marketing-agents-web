@@ -71,6 +71,7 @@
 import { resolveReviewConfig } from '@startsimpli/ui/collection';
 
 import { readData } from '@/lib/board';
+import { REJECTED } from '@/lib/content-status';
 import type { AttributeDef, EntityRecord, EntityTypeDef, Paginated } from '@/lib/foundry-api';
 import {
   canGenerateDrafts,
@@ -200,6 +201,8 @@ async function readPages(
 export interface TopicGateResolution {
   gate: GenerateDraftsGate;
   topic: EntityRecord;
+  /** The newest draft, when `redraft` let a topic through because all were rejected. */
+  rejected?: EntityRecord;
 }
 
 /**
@@ -213,6 +216,8 @@ export interface TopicGateResolution {
 export async function resolveTopicGate(
   read: TenantReader,
   topicRef: string,
+  /** Rejected drafts do not count (startsim-ho9us): only where our own writer is in use. */
+  { redraft = false }: { redraft?: boolean } = {},
 ): Promise<TopicGateResolution> {
   const topic = entityFromWire(await read(`entities/${encodeURIComponent(topicRef)}`));
 
@@ -245,9 +250,12 @@ export async function resolveTopicGate(
   // COUNTED HERE, NOT TAKEN FROM THE ENVELOPE, whether or not the filter above
   // was sent — an ignored parameter returns the whole corpus and would refuse
   // every topic.
-  const draftCount = draftRows.filter(
+  const drafts = draftRows.filter(
     (d) => String(readData(d.data as EntityRecord['data'], TOPIC_REF_ATTR) ?? '') === topicId,
-  ).length;
+  );
+  const allRejected =
+    redraft && drafts.length > 0 && drafts.every((d) => readData(d.data as EntityRecord['data'], 'status') === REJECTED);
+  const draftCount = allRejected ? 0 : drafts.length;
   if (truncated && draftCount === 0) {
     // A COUNT WE COULD NOT ESTABLISH IS NOT A COUNT OF ZERO. The unnarrowed
     // path — the one taken when the draft type does not declare `topic_ref` — is
@@ -270,5 +278,8 @@ export async function resolveTopicGate(
     );
   }
 
-  return { gate: canGenerateDrafts(topic, review, draftCount), topic };
+  const rejected = allRejected
+    ? drafts.map(entityFromWire).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))[0]
+    : undefined;
+  return { gate: canGenerateDrafts(topic, review, draftCount), topic, ...(rejected ? { rejected } : {}) };
 }

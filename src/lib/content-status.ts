@@ -45,7 +45,7 @@ const STORED: Record<ContentStatus, string[]> = {
 /** Values that mean the item is out of Content altogether. Kept, never deleted. */
 export const HIDDEN_STATUS_VALUES = ['rejected', 'not_for_publication', 'for_repurpose'];
 
-const REJECTED = 'rejected';
+export const REJECTED = 'rejected';
 
 export function contentStatusLabel(status: ContentStatus): string {
   return LABELS[status];

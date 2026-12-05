@@ -119,6 +119,7 @@ import {
   withDispatchStamp,
 } from '@/lib/dispatch-stamp';
 import { APPROVAL_TRIGGER, GENERATE_BUTTON_TRIGGER } from '@/lib/draft-origin';
+import { readData } from '@/lib/board';
 import { claimGenerateRun, releaseGenerateClaim } from '@/lib/generate-claim';
 import { recordScopePath, SCOPE_PATH_ATTR } from '@/lib/scope';
 import { contentModel } from '@/lib/suggest/model';
@@ -181,17 +182,34 @@ async function resolveCaller(auth: string): Promise<string | undefined> {
   }
 }
 
-export async function POST(request: Request) {
-  // BEFORE the gate reads and before anything is claimed: a deployment with no
-  // writer, or one where which writer cannot be told, goes no further.
+/** The person's reason and the words it is about, as stored on the rejected draft. */
+function redraftFrom(rejected: { id: unknown; data: Record<string, unknown> }) {
+  const stored = (name: string) => String(readData(rejected.data, name) ?? '');
+  return { draftId: String(rejected.id), note: stored('reject_reason'), rejected: stored('blog') };
+}
+
+/** Whether a topic whose drafts were all rejected can be written again here. */
+export async function GET(request: Request) {
   const auth = request.headers.get('authorization');
-  const writer = await chooseWriter({
+  if (!auth) return NextResponse.json({ error: 'Not signed in.' }, { status: 401 });
+  return NextResponse.json({ redraft: (await writerFor(auth)).kind === 'own' });
+}
+
+function writerFor(auth: string | null) {
+  return chooseWriter({
     webhook: process.env.N8N_WRITER_WEBHOOK_URL,
     production: process.env.NODE_ENV === 'production',
     model: contentModel(),
     auth,
     types: () => tenantAs(auth!).types(),
   });
+}
+
+export async function POST(request: Request) {
+  // BEFORE the gate reads and before anything is claimed: a deployment with no
+  // writer, or one where which writer cannot be told, goes no further.
+  const auth = request.headers.get('authorization');
+  const writer = await writerFor(auth);
   if (writer.kind === 'refuse') {
     console.error('[generate-drafts] no writer for this request', { status: writer.status });
     return NextResponse.json({ error: writer.error }, { status: writer.status });
@@ -233,6 +251,7 @@ export async function POST(request: Request) {
     resolved = await resolveTopicGate(
       <T,>(path: string) => tenantFetch<T>(path, auth, { method: 'GET' }),
       topicRef,
+      { redraft: writer.kind === 'own' },
     );
   } catch (error) {
     // "Could not check" is NOT "allowed". Failing open here would reinstate the
@@ -243,7 +262,7 @@ export async function POST(request: Request) {
     });
     return NextResponse.json({ error: 'Could not verify the topic.' }, { status: 502 });
   }
-  const { gate, topic } = resolved;
+  const { gate, topic, rejected } = resolved;
 
   // A MACHINE WRITES ON THIS PERSON'S BEHALF, so the person must be able to
   // change the topic they are acting on (bd startsim-768w.71): someone with
@@ -267,7 +286,12 @@ export async function POST(request: Request) {
   // OUR WRITER (startsim-ho9us) takes only the topic's id: what it writes from,
   // and where, is read from the tenant. It keeps its own one-run-per-topic lock.
   if (writer.kind === 'own') {
-    return writeOurselves(writer.model, auth, { topicId: topicRef, trigger, triggeredBy: await resolveCaller(auth) });
+    return writeOurselves(writer.model, auth, {
+      topicId: topicRef,
+      trigger,
+      triggeredBy: await resolveCaller(auth),
+      ...(rejected ? { redraft: redraftFrom(rejected) } : {}),
+    });
   }
 
   // AFTER the gate, never before: once the drafts have landed, "this topic

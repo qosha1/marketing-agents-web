@@ -79,7 +79,7 @@ export default function ResearchTopicPage() {
       let result = await startContent(topic, type);
       if (result.state === 'writing') {
         setPhase('writing');
-        const draft = await waitForDraft(topic, (t) => fetchTopicDrafts(t));
+        const draft = await waitForDraft(topic, (t) => fetchTopicDrafts(t), { seen: result.seen });
         if (!draft) {
           endGenerateRun(topic.id, 'no_response');
           throw new Error('the writer has not answered yet. Try again in a moment');
