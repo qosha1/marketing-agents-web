@@ -164,6 +164,7 @@ describe('a tenant where sources belong to a project', () => {
     await waitFor(() => expect(notify.success).toHaveBeenCalledWith('Source added.'));
     expect(screen.queryByText(/readable/i)).toBeNull();
     expect(notify.error).not.toHaveBeenCalled();
+    expect(suggest.requestSuggestions).not.toHaveBeenCalled();
   });
 
   it('says why saving is not possible when the projects cannot be loaded', async () => {
@@ -244,6 +245,34 @@ describe('adding an address the project already has', () => {
     },
   );
 
+  const gone = { readable: false, reason: 'The address could not be reached.', kind: '', address: '', sample: null };
+
+  it.each([
+    ['what was typed the first time', { entered_addresses: 'trays.example/news' }, 'https://www.trays.example/news/'],
+    ['the stored feed address', {}, 'trays.example/feed.xml'],
+  ])('retries, with no second source, when it can no longer be read and the person types %s', async (_what, extra, address) => {
+    serve(SCOPED, { check: gone, collect: { readable: false, reason: gone.reason, found: 0, added: 0 } });
+    sources = page([record('s1', 'source', { domain: 'old.example' }, { name: 'Old Wire' }), stored(extra)]);
+    await openForm(address);
+    choose('/packaging');
+    submitForm();
+    await waitFor(() => expect(suggest.requestSuggestions).toHaveBeenCalledWith('/packaging'));
+    expect(api.createEntity).not.toHaveBeenCalled();
+    expect(http.post).toHaveBeenCalledWith('api/v1/sources/s9/collect', {});
+    expect(notify.error).toHaveBeenCalledWith(`That source was already there, but it could not be read: ${gone.reason}`);
+  });
+
+  it('remembers what was typed, where the source type keeps it', async () => {
+    serve(SCOPED);
+    api.listTypes.mockResolvedValue(page([{ ...sourceType(SCOPED), attributes: [...sourceType(SCOPED).attributes, attr('entered_addresses')] }] as never));
+    await openForm('trays.example/news');
+    choose('/packaging');
+    submitForm();
+    await waitFor(() => expect(api.createEntity).toHaveBeenCalled());
+    expect(api.createEntity.mock.calls[0][0].data.entered_addresses).toBe('trays.example/news');
+    expect(screen.queryByLabelText(/entered/i)).toBeNull();
+  });
+
   it('never switches a source back on, and says it is off', async () => {
     await readd(stored({ active: false }), 'trays.example/news');
     expect(api.updateEntity.mock.calls[0][1].data.active).toBe(false);
@@ -260,7 +289,7 @@ describe('adding an address the project already has', () => {
     expect(api.updateEntity).not.toHaveBeenCalled();
   });
 
-  it('asks for topics after a new source too, and not when nothing could be read', async () => {
+  it('asks for topics after a new source too', async () => {
     serve(SCOPED);
     await openForm();
     choose('/packaging');

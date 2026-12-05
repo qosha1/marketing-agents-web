@@ -10,7 +10,8 @@
         { "name": "scope_path", "data_type": "text", "required": false, "config": {} },
         { "name": "last_check_status", "data_type": "text", "required": false, "config": {} },
         { "name": "last_check_message", "data_type": "text", "required": false, "config": {} },
-        { "name": "last_checked_at", "data_type": "text", "required": false, "config": {} }
+        { "name": "last_checked_at", "data_type": "text", "required": false, "config": {} },
+        { "name": "entered_addresses", "data_type": "text", "required": false, "config": {} }
       ]
     },
     {

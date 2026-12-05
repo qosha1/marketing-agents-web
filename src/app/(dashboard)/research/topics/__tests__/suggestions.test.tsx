@@ -69,6 +69,14 @@ describe('Research > Topics suggestion line', () => {
     expect(await screen.findByText('Topics could not be suggested: it stopped part-way. Add the source again.')).toBeInTheDocument();
   });
 
+  it('turns a run that goes quiet while the page is open into a failure', async () => {
+    window.localStorage.setItem(ACTIVE_PROJECT_KEY, '/packaging');
+    serve([runOf('/packaging', 'running', '', 5 * 60_000 - 1500)]);
+    renderPage(<TopicsPage />);
+    expect(await screen.findByText('Suggesting topics…')).toBeInTheDocument();
+    expect(await screen.findByText(/it stopped part-way/, {}, { timeout: 8000 })).toBeInTheDocument();
+  }, 12000);
+
   it('says nothing when done, and never asks where there is no such record', async () => {
     serve([runOf('/packaging', 'done')], false);
     renderPage(<TopicsPage />);

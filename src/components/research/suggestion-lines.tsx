@@ -1,7 +1,7 @@
 'use client';
 
 /** The line under Research > Topics while topics are being suggested, or when that failed. */
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { listEntities, listTypes } from '@/lib/foundry-api';
@@ -29,6 +29,14 @@ export function SuggestionLines() {
     if (wasBusy.current && !busy) void queryClient.invalidateQueries({ predicate: (q) => String(q.queryKey[1] ?? '').startsWith('topic') });
     wasBusy.current = busy;
   }, [busy, queryClient]);
+
+  // Silence changes no data, so nothing would redraw the line when a run goes quiet.
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (!busy) return;
+    const timer = setInterval(() => tick((n) => n + 1), 3000);
+    return () => clearInterval(timer);
+  }, [busy]);
 
   const projects = scopes.data ? switcherModel(scopes.data.results).projects : [];
   const lines = runLines(runs.data?.results ?? [], projects, active);

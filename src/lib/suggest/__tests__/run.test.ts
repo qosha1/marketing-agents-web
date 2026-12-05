@@ -220,4 +220,41 @@ describe('failure and retry', () => {
     // The lock is gone afterwards.
     expect(await run(t, model)).toBe('started');
   });
+
+  it('3: a call that lands while the finishing run writes “done” still gets its documents considered', async () => {
+    const t = seeded();
+    t.doc(1);
+    const deps = { tenant: t.port, model: fakeModel(), now: NOW };
+    const upsert = t.port.upsert;
+    let late: string | undefined;
+    t.port.upsert = async (row) => {
+      if (row.data.last_status === 'done' && !late) {
+        t.doc(2);
+        late = (await prepareSuggestion(deps, PROJECT)).status;
+      }
+      return upsert(row);
+    };
+    await run(t, deps.model);
+    expect(late).toBe('queued');
+    expect(t.of('topic').map((r) => r.data.source_1)).toEqual(['https://feed.example/1', 'https://feed.example/2']);
+    expect(runRecord(t)?.last_status).toBe('done');
+  });
+
+  it('a retry that arrives during a failing run is carried out with its own sign-in', async () => {
+    const t = seeded();
+    t.doc(1);
+    const expired = { ...t.port, upsert: t.port.upsert };
+    const model = fakeModel();
+    expired.upsert = async (row) => {
+      if (row.entity_type === 'topic') {
+        expect((await prepareSuggestion({ tenant: t.port, model, now: NOW }, PROJECT)).status).toBe('queued');
+        throw new TenantError(401);
+      }
+      return t.port.upsert(row);
+    };
+    const prepared = await prepareSuggestion({ tenant: expired, model, now: NOW }, PROJECT);
+    if (prepared.status === 'started') await prepared.work();
+    expect(t.of('topic')).toHaveLength(1);
+    expect(runRecord(t)?.last_status).toBe('done');
+  });
 });

@@ -14,7 +14,7 @@ import { plural } from '@/components/research/page-head';
 import { readData } from '@/lib/board';
 import { createEntity, listEntities, updateEntity, type EntityRecord, type EntityTypeDef } from '@/lib/foundry-api';
 import { getActiveProjectId, switcherModel } from '@/lib/project-scope';
-import { checkSource, collectSource, hostOf, type SourceCheck } from '@/lib/research/sources';
+import { ENTERED_ATTR, checkSource, collectSource, hostOf, plainAddress, type SourceCheck } from '@/lib/research/sources';
 import { requestSuggestions } from '@/lib/research/suggest';
 import { SCOPE_PATH_ATTR } from '@/lib/scope';
 
@@ -78,18 +78,26 @@ export function AddSourceForm({ type, onSaved, onCancel }: Props) {
       const looked = check?.for === typed ? check.result : await checkSource(typed).catch(() => null);
       const read = looked?.readable ? looked.address : '';
       const mine = await listEntities('source', 1, { 'attr.scope_path': project, page_size: '200' });
-      existing = mine.results.find(
-        (s) => readData(s.data, SCOPE_PATH_ATTR) === project && readData(s.data, 'feed_url') === (read || typed),
-      );
+      // An address that has stopped answering resolves to nothing, so also match what was typed before.
+      const entered = (s: EntityRecord) => String(readData(s.data, ENTERED_ATTR) ?? '').split(' ').filter(Boolean);
+      const ours = mine.results.filter((s) => readData(s.data, SCOPE_PATH_ATTR) === project);
+      const spelling = plainAddress(typed);
+      existing =
+        ours.find((s) => read && readData(s.data, 'feed_url') === read) ??
+        ours.find((s) => [String(readData(s.data, 'feed_url') ?? ''), ...entered(s)].some((a) => plainAddress(a) === spelling));
+      const keeps = type.attributes.some((a) => a.name === ENTERED_ATTR);
+      const remembered = keeps
+        ? { [ENTERED_ATTR]: [...new Set([...(existing ? entered(existing) : []), typed.replace(/\s+/g, '')])].join(' ') }
+        : {};
       if (existing) {
-        await updateEntity(existing.id, { name: name.trim(), data: { ...existing.data, ...chosenExtras } });
+        await updateEntity(existing.id, { name: name.trim(), data: { ...existing.data, ...chosenExtras, ...remembered } });
         id = existing.id;
       } else {
         const created = await createEntity({
           entityType: type.key,
           name: name.trim(),
           // No readable check yet: keep the whole address, so the read tries what was typed.
-          data: { ...chosenExtras, active: ticked, [SCOPE_PATH_ATTR]: project, domain: hostOf(typed), feed_url: read || typed },
+          data: { ...chosenExtras, ...remembered, active: ticked, [SCOPE_PATH_ATTR]: project, domain: hostOf(typed), feed_url: read || typed },
         });
         id = created.id;
       }
@@ -100,17 +108,24 @@ export function AddSourceForm({ type, onSaved, onCancel }: Props) {
     }
     const off = existing && String(readData(existing.data, 'active')) === 'false';
     const was = existing ? `That source was already there${off ? ', and it is off' : ''}.` : 'Source added.';
+    const unread = (reason: string) =>
+      notify.error(
+        existing ? `${was.slice(0, -1)}, but it could not be read: ${reason}` : `Source saved, but it could not be read: ${reason}`,
+      );
+    // Asked after every read the tenant can do, also one that failed or found nothing new:
+    // an earlier suggestion may have failed, and adding the source again is the retry.
+    const suggest = () => void requestSuggestions(project)?.catch((error: unknown) => notify.error(messageOf(error)));
     try {
       const collected = await collectSource(id);
       if (!collected) notify.success(was);
-      else if (!collected.readable) notify.error(`Source saved, but it could not be read: ${collected.reason}`);
       else {
-        notify.success(`${was} ${plural(collected.added, 'article')} collected.`);
-        // Also when nothing was new: an earlier run may have failed, and this is the retry.
-        void requestSuggestions(project)?.catch((error: unknown) => notify.error(messageOf(error)));
+        if (!collected.readable) unread(collected.reason);
+        else notify.success(`${was} ${plural(collected.added, 'article')} collected.`);
+        suggest();
       }
     } catch (error) {
-      notify.error(`Source saved, but it could not be read: ${messageOf(error)}`);
+      unread(messageOf(error));
+      suggest();
     }
     setSaving(false);
     onSaved();

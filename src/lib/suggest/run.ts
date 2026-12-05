@@ -29,8 +29,11 @@ export type Prepared =
   | { status: 'off' | 'not_found' | 'forbidden' | 'queued' }
   | { status: 'started'; work: () => Promise<void> };
 
-/** One run per project at a time in this process; a call meanwhile asks for one more pass. */
-const running = new Map<string, { again: boolean }>();
+/**
+ * One run per project at a time in this process. A call meanwhile leaves its
+ * tenant here, and gets a pass of its own, with its own sign-in, afterwards.
+ */
+const running = new Map<string, { next: TenantPort | null }>();
 
 class ModelFailed extends Error {}
 
@@ -56,8 +59,8 @@ export async function prepareSuggestion(deps: Deps, projectPath: string): Promis
   if (!project || project.data.kind !== 'project') return { status: 'not_found' };
   if (project.permissions && project.permissions.can_edit === false) return { status: 'forbidden' };
 
-  const record = (status: 'running' | 'done' | 'failed', message = '') =>
-    tenant.upsert({
+  const record = (as: TenantPort, status: 'running' | 'done' | 'failed', message = '') =>
+    as.upsert({
       entity_type: RUN_TYPE,
       external_id: `suggest|${project.id}`,
       name: 'Topic suggestions',
@@ -66,14 +69,14 @@ export async function prepareSuggestion(deps: Deps, projectPath: string): Promis
 
   const busy = running.get(project.id);
   if (busy) {
-    busy.again = true;
+    busy.next = tenant;
     return { status: 'queued' };
   }
-  const lock = { again: false };
+  const lock: { next: TenantPort | null } = { next: null };
   running.set(project.id, lock);
   try {
     // The first write is the caller's own: someone who may not write stops here.
-    await record('running');
+    await record(tenant, 'running');
   } catch (error) {
     running.delete(project.id);
     if (error instanceof TenantError && (error.status === 401 || error.status === 403)) return { status: 'forbidden' };
@@ -82,15 +85,20 @@ export async function prepareSuggestion(deps: Deps, projectPath: string): Promis
 
   const work = async () => {
     try {
-      do {
-        lock.again = false;
-        await pass(tenant, model, project, projectPath, now, () => record('running'));
-      } while (lock.again);
-      await record('done');
-    } catch (error) {
-      console.error('[suggest-topics] failed', { project: project.id, kind: (error as Error).constructor.name });
-      // If this write fails too, the record's old heartbeat is what says it died.
-      await record('failed', reasonFor(error)).catch(() => undefined);
+      // `lock.next` is read after the last write, with nothing awaited before the lock goes.
+      for (let caller: TenantPort | null = tenant; caller; caller = lock.next) {
+        const as = caller;
+        lock.next = null;
+        try {
+          if (as !== tenant) await record(as, 'running');
+          await pass(as, model, project, projectPath, now, () => record(as, 'running'));
+          if (!lock.next) await record(as, 'done');
+        } catch (error) {
+          console.error('[suggest-topics] failed', { project: project.id, kind: (error as Error).constructor.name });
+          // If this write fails too, the record's old heartbeat is what says it died.
+          await record(as, 'failed', reasonFor(error)).catch(() => undefined);
+        }
+      }
     } finally {
       running.delete(project.id);
     }
