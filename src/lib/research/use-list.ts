@@ -6,7 +6,8 @@ import { useQuery, keepPreviousData } from '@tanstack/react-query';
 import { listEntities, type EntityFilters } from '@/lib/foundry-api';
 import type { SortState } from './filters';
 
-export const RESEARCH_PAGE_SIZE = 20; // the tenant's default page size
+/** Sent with every request: the tenant's own default is larger than a table page. */
+export const RESEARCH_PAGE_SIZE = 20;
 
 /** Page, search and sort state for a Research table, plus its server-paged query. */
 export function useResearchList(type: string, build: (q: { search: string; sort: SortState }) => EntityFilters, extra: unknown[] = []) {
@@ -14,7 +15,7 @@ export function useResearchList(type: string, build: (q: { search: string; sort:
   const [search, setSearchRaw] = useState('');
   const [sort, setSortRaw] = useState<SortState>({});
 
-  const filters = build({ search, sort });
+  const filters = { ...build({ search, sort }), page_size: String(RESEARCH_PAGE_SIZE) };
   const query = useQuery({
     queryKey: ['research', type, page, filters, ...extra],
     queryFn: () => listEntities(type, page, filters),
