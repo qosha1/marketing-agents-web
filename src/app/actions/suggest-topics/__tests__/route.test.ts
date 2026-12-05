@@ -19,7 +19,9 @@ const call = (body: unknown, auth: string | null = 'Bearer t') =>
     }),
   );
 
-beforeEach(() => mocks.prepare.mockReset());
+beforeEach(() => {
+  mocks.prepare.mockReset();
+});
 
 describe('POST /actions/suggest-topics', () => {
   it('refuses a caller with no token, and a body with no project', async () => {
