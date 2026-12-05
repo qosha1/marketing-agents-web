@@ -10,6 +10,8 @@ export const SYSTEM_PROMPT = [
   'Every statement in a title or angle must be supported by the articles the topic cites. Add no facts.',
   'An angle says what the articles report and what the piece would cover for this audience.',
   'Do not promise benefits, savings or consequences, and do not give dates or numbers the articles do not give.',
+  'You see all of each article there is. Never say or imply it holds more detail, a list or advice beyond that text.',
+  'If the articles give one fact, the angle is about that one fact.',
   'Answer with JSON only: {"topics":[{"title":string,"angle":string,"document_ids":[1 to 3 article ids]}]}.',
   'An empty list is a correct answer when nothing fits.',
 ].join('\n');
