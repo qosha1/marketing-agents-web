@@ -215,6 +215,13 @@ describe('notes, writing and checking', () => {
     expect(t.of('draft')[0].data.blog).toBe('It is unclear.');
   });
 
+  it('applies a fix that differs only in the shape of its quotes and spaces', async () => {
+    const t = setup();
+    const blog = 'It’s “new”\u00a0now. Kept.';
+    await write(t, inTurn(NOTES, JSON.stringify({ ...ANSWER, blog }), fixes(['It\'s "new" now. ', ''])));
+    expect(t.of('draft')[0].data.blog).toBe('Kept.');
+  });
+
   it('asks the check once more when its fixes match nothing', async () => {
     const t = setup();
     const model = inTurn(NOTES, FIRST, fixes(['Nowhere.', 'x']), NOTHING_WRONG);

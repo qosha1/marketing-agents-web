@@ -20,6 +20,7 @@ export const CHECK_PROMPT = [
   'Where COPIED lists a sentence, say it again with another construction, and where NOT A QUOTE lists a phrase, that is wrong too.',
   'A "that", "it" or "also" about something the draft has not yet said is wrong: name the thing or drop the word.',
   'A sentence that only says again what an earlier one said is removed.',
+  'Read the LinkedIn post as if the blog did not exist: every "it", "that" and "also" in it must point at something the post itself has said.',
   'Sentences that pass are not listed, however close or far they are from the source\'s wording.',
   'Answer with JSON only: {"fixes":[{"from":string,"to":string}]}. "from" is copied letter for letter from the draft. "to" replaces it, in your own words and not the source\'s sentence, or is empty to remove it. Nothing wrong means {"fixes":[]}.',
 ].join('\n');
@@ -76,6 +77,21 @@ export function checkPrompt(input: string, draft: WrittenDraft, sources: string[
   ].join('\n');
 }
 
+/** Quote marks and spaces a model retypes as their plain forms. One for one, so places stay. */
+const plain = (text: string) => text.replace(/[’‘]/g, "'").replace(/[“”]/g, '"').replace(/\u00a0/g, ' ');
+
+/** `text` with every stretch that reads as `from` replaced by `to`. */
+function replaced(text: string, from: string, to: string): string {
+  const [held, wanted] = [plain(text), plain(from)];
+  let out = '';
+  let done = 0;
+  for (let at = held.indexOf(wanted); at >= 0; at = held.indexOf(wanted, done)) {
+    out += text.slice(done, at) + to;
+    done = at + wanted.length;
+  }
+  return out + text.slice(done);
+}
+
 /**
  * The check's fixes, applied here so that what passed keeps its wording. A fix
  * that matches nothing means a claim was flagged and cannot be mended: unusable.
@@ -93,11 +109,11 @@ export function applyFixes(draft: WrittenDraft, answer: string, { mayMiss = fals
   for (const fix of fixes as { from?: unknown; to?: unknown }[]) {
     const { from, to } = fix ?? {};
     if (typeof from !== 'string' || !from || typeof to !== 'string') throw new UnusableAnswer();
-    const holding = names.filter((name) => parts[name].includes(from));
+    const holding = names.filter((name) => plain(parts[name]).includes(plain(from)));
     // Already mended by an earlier fix of the same words is no failure.
     // A rewording that misses leaves a copy, which is caught afterwards; a flagged claim may not be missed.
     if (!holding.length && !mayMiss && !names.some((name) => to && parts[name].includes(to))) throw new UnusableAnswer();
-    for (const name of holding) parts[name] = parts[name].split(from).join(to).replace(/ {2,}/g, ' ').trim();
+    for (const name of holding) parts[name] = replaced(parts[name], from, to).replace(/ {2,}/g, ' ').trim();
   }
   if (!parts.title || !parts.blog || !parts.linkedin) throw new UnusableAnswer();
   return { ...draft, ...parts, metaDescription: firstSentence(parts.blog) };
