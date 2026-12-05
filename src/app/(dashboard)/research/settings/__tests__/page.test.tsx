@@ -40,9 +40,9 @@ describe('Research > Settings (source configuration)', () => {
     expect(screen.getByRole('button', { name: 'Add source' })).toBeInTheDocument();
   });
 
-  const latestDocument = (ownerSub: string) => {
+  const latestDocument = (ownerSub: string, externalId: string | null = null) => {
     const sources = page([record('s1', 'source', { domain: 'example.gov.local', active: true }, { name: 'Example Wire' })]);
-    const documents = page([{ ...record('n1', 'news_item', {}), ownerSub, createdAt: new Date(Date.now() - 5 * 60_000).toISOString() }]);
+    const documents = page([{ ...record('n1', 'news_item', {}), ownerSub, externalId, createdAt: new Date(Date.now() - 5 * 60_000).toISOString() }]);
     api.listEntities.mockImplementation(async (type: string) => (type === 'news_item' ? documents : sources));
   };
 
@@ -62,6 +62,13 @@ describe('Research > Settings (source configuration)', () => {
     await waitFor(() => expect(api.listEntities.mock.calls.some((c) => c[0] === 'news_item')).toBe(true));
     await new Promise((r) => setTimeout(r, 20));
     expect(screen.queryByText(/arriving|arrived/i)).toBeNull();
+  });
+
+  it('says when an article was last collected, even though the person who added the source owns it', async () => {
+    latestDocument('1c44a170-person', '51954355-fd70-41d6-848a-9a891bcf6ef7|https://trays.example/1');
+    renderPage(<SettingsPage />);
+    expect(await screen.findByText(/Last article collected .* ago\./)).toBeInTheDocument();
+    expect(screen.queryByText(/arriving/i)).toBeNull();
   });
 
   it('narrows by type and active on the server', async () => {

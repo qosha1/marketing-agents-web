@@ -1,7 +1,18 @@
 'use client';
 import { useSyncExternalStore } from 'react';
+import type { Query, QueryClient } from '@tanstack/react-query';
 
-import { CHANGE_EVENT, getActiveProjectId } from '@/lib/project-scope';
+import { CHANGE_EVENT, getActiveProjectId, setActiveProjectId } from '@/lib/project-scope';
+
+const followsProject = (q: Query) => q.queryKey[0] !== 'projects' && q.queryKey[0] !== 'schema-types';
+
+/** Make `path` the active project (null for All): every list re-asks with the new scope. */
+export function switchProject(queryClient: QueryClient, path: string | null): void {
+  setActiveProjectId(path);
+  // Cancel first: a first load still in flight would otherwise be reused, old scope and all.
+  void queryClient.cancelQueries({ predicate: followsProject });
+  void queryClient.invalidateQueries({ predicate: followsProject });
+}
 
 function subscribe(cb: () => void): () => void {
   if (typeof window === 'undefined') return () => {};

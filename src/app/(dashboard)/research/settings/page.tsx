@@ -5,26 +5,53 @@
  * (bd startsim-pwdbi). The existing `source` entity: name, type, domain, tier,
  * active. Add source opens the shared create form; the On / Off cell flips active.
  */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { BaseDialog, Button, UnifiedTable, notify, type ColumnConfig } from '@startsimpli/ui';
 import { Plus } from 'lucide-react';
 
+import { AddSourceForm } from '@/components/research/add-source-form';
 import { ResearchToolbar } from '@/components/research/list-toolbar';
 import { ResearchHead, plural } from '@/components/research/page-head';
 import { RecordForm } from '@/components/record-form';
 import { humanizeChoice, readData } from '@/lib/board';
 import { listEntities, listTypes, updateEntity, type EntityRecord } from '@/lib/foundry-api';
+import { declaredPathAttr } from '@/lib/project-scope';
 import { sourceFilters, type SourceQuery } from '@/lib/research/filters';
+import { isCollected } from '@/lib/research/sources';
 import { isServiceOwner } from '@/lib/draft-origin';
 import { agoText } from '@/lib/research/topics';
 import { tablePaging, tableSorting, useResearchList } from '@/lib/research/use-list';
+import { switchProject } from '@/lib/use-active-project';
 
 const str = (v: unknown) => (v == null ? '' : String(v));
 const isOn = (s: EntityRecord) => readData(s.data, 'active') === true || readData(s.data, 'active') === 'true';
 
+/** The name, and under it how the last read went (where the tenant records it). */
+function NameCell({ source }: { source: EntityRecord }) {
+  const status = str(readData(source.data, 'last_check_status'));
+  return (
+    <div>
+      <span className="font-medium text-neutral-900">{source.name}</span>
+      {status === 'readable' ? <p className="text-xs text-neutral-500">Readable</p> : null}
+      {status === 'unreadable' ? (
+        <p className="text-xs text-error-600">Not readable: {str(readData(source.data, 'last_check_message'))}</p>
+      ) : null}
+    </div>
+  );
+}
+
 export default function ResearchSettingsPage() {
   const qc = useQueryClient();
+  const router = useRouter();
+  // A project's "Manage sources" link names the project: arriving selects it.
+  const arriving = useSearchParams().get('project');
+  useEffect(() => {
+    if (!arriving) return;
+    switchProject(qc, arriving);
+    router.replace('/research/settings');
+  }, [arriving, qc, router]);
   const [adding, setAdding] = useState(false);
   const [type, setType] = useState('');
   const [active, setActive] = useState<NonNullable<SourceQuery['active']>>('all');
@@ -34,11 +61,21 @@ export default function ResearchSettingsPage() {
   const typeChoices = ((sourceType?.attributes.find((a) => a.name === 'source_type')?.config as { choices?: string[] } | undefined)?.choices ?? []);
   // Whether documents are still arriving: the newest one's age. Only a collector's
   // writes count; a document a person (or a seed) wrote says nothing about arrival.
+  // Reading a source on save is a person's write, and one read, not a stream.
   const latest = useQuery({
     queryKey: ['research', 'latest-document'],
     queryFn: () => listEntities('news_item', 1, { page_size: '1' }),
   });
   const newest = latest.data?.results[0];
+  const arrival = !latest.isSuccess
+    ? undefined
+    : !newest
+      ? 'No articles have arrived yet.'
+      : isServiceOwner(newest.ownerSub)
+        ? `Articles are arriving. Last one ${agoText(newest.createdAt)}.`
+        : isCollected(newest.externalId)
+          ? `Last article collected ${agoText(newest.createdAt)}.`
+          : undefined;
 
   const toggle = useMutation({
     mutationFn: (s: EntityRecord) => updateEntity(s.id, { data: { ...s.data, active: !isOn(s) } }),
@@ -47,7 +84,7 @@ export default function ResearchSettingsPage() {
   });
 
   const columns: ColumnConfig<EntityRecord>[] = [
-    { id: 'name', header: 'Name', sortable: true, cell: (s) => <span className="font-medium text-neutral-900">{s.name}</span> },
+    { id: 'name', header: 'Name', sortable: true, cell: (s) => <NameCell source={s} /> },
     { id: 'type', header: 'Type', sortable: true, width: 160, cell: (s) => <span className="whitespace-nowrap">{humanizeChoice(str(readData(s.data, 'source_type'))) || '—'}</span> },
     { id: 'domain', header: 'Domain', sortable: true, width: 170, cell: (s) => str(readData(s.data, 'domain')) || '—' },
     { id: 'tier', header: 'Tier', sortable: true, width: 90, cell: (s) => str(readData(s.data, 'tier')) || '—' },
@@ -74,15 +111,7 @@ export default function ResearchSettingsPage() {
       <ResearchHead
         title="Settings"
         count={`${plural(list.total, 'source')} configured`}
-        sub={
-          latest.isSuccess
-            ? newest
-              ? isServiceOwner(newest.ownerSub)
-                ? `Articles are arriving. Last one ${agoText(newest.createdAt)}.`
-                : undefined
-              : 'No articles have arrived yet.'
-            : undefined
-        }
+        sub={arrival}
         action={
           <Button onClick={() => setAdding(true)} disabled={!sourceType}>
             <Plus className="mr-1 h-4 w-4" />
@@ -145,7 +174,17 @@ export default function ResearchSettingsPage() {
         }
       />
       <BaseDialog open={adding} onOpenChange={setAdding} size="lg">
-        {sourceType ? (
+        {sourceType && declaredPathAttr(sourceType) ? (
+          <AddSourceForm
+            type={sourceType}
+            onSaved={() => {
+              setAdding(false);
+              // The source list, its documents and the project counts all moved.
+              void qc.invalidateQueries({ queryKey: ['research'] });
+            }}
+            onCancel={() => setAdding(false)}
+          />
+        ) : sourceType ? (
           <RecordForm
             type={sourceType}
             defaults={{ active: true }}

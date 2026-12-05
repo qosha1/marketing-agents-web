@@ -1,0 +1,157 @@
+'use client';
+
+/**
+ * Add source where sources belong to a project (startsim-iv18p): the same dialog
+ * and button as before, with the project, and an answer about the address as soon
+ * as it is typed. Saving reads the source straight away.
+ */
+import { useRef, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { Button, Input, Label, notify } from '@startsimpli/ui';
+
+import { AttributeField } from '@/components/attribute-field';
+import { plural } from '@/components/research/page-head';
+import { createEntity, listEntities, type EntityTypeDef } from '@/lib/foundry-api';
+import { getActiveProjectId, switcherModel } from '@/lib/project-scope';
+import { checkSource, collectSource, hostOf, type SourceCheck } from '@/lib/research/sources';
+import { SCOPE_PATH_ATTR } from '@/lib/scope';
+
+const EXTRA_FIELDS = ['tier', 'source_type', 'active'];
+const messageOf = (error: unknown) => (error instanceof Error ? error.message : 'Something went wrong.');
+
+interface Props {
+  type: EntityTypeDef;
+  onSaved: () => void;
+  onCancel: () => void;
+}
+
+export function AddSourceForm({ type, onSaved, onCancel }: Props) {
+  const scopes = useQuery({ queryKey: ['entities', 'scope', 'all'], queryFn: () => listEntities('scope', 1, { page_size: '200' }) });
+  const projects = scopes.data ? switcherModel(scopes.data.results).projects : [];
+  const active = getActiveProjectId();
+  // A client is not a project: with one selected (or "All"), ask.
+  const fixed = projects.find((p) => p.path === active)?.path ?? null;
+
+  const [name, setName] = useState('');
+  const [address, setAddress] = useState('');
+  const [chosen, setChosen] = useState('');
+  const [values, setValues] = useState<Record<string, unknown>>({ active: true });
+  const [missing, setMissing] = useState<{ name?: boolean; address?: boolean; project?: boolean }>({});
+  const [check, setCheck] = useState<{ for: string; result: SourceCheck | null } | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const latest = useRef('');
+
+  async function look() {
+    const typed = address.trim();
+    if (!typed || check?.for === typed) return;
+    latest.current = typed;
+    setChecking(true);
+    try {
+      const result = await checkSource(typed);
+      if (latest.current === typed) setCheck({ for: typed, result });
+    } catch (error) {
+      if (latest.current === typed) notify.error(`Could not check the address: ${messageOf(error)}`);
+    } finally {
+      if (latest.current === typed) setChecking(false);
+    }
+  }
+
+  async function save(event: React.FormEvent) {
+    event.preventDefault();
+    const project = fixed ?? chosen;
+    const gaps = { name: !name.trim(), address: !address.trim(), project: !project };
+    setMissing(gaps);
+    if (gaps.name || gaps.address || gaps.project) return;
+
+    const typed = address.trim();
+    const read = check?.for === typed && check.result?.readable ? check.result.address : '';
+    const extras = Object.fromEntries(Object.entries(values).filter(([, v]) => v !== '' && v !== undefined));
+    setSaving(true);
+    let created: { id: number | string };
+    try {
+      created = await createEntity({
+        entityType: type.key,
+        name: name.trim(),
+        // No readable check yet: keep the whole address, so the read tries what was typed.
+        data: { ...extras, [SCOPE_PATH_ATTR]: project, domain: hostOf(typed), feed_url: read || typed },
+      });
+    } catch (error) {
+      notify.error(`Could not add the source: ${messageOf(error)}`);
+      setSaving(false);
+      return;
+    }
+    try {
+      const collected = await collectSource(created.id);
+      if (!collected) notify.success('Source added.');
+      else if (!collected.readable) notify.error(`Source saved, but it could not be read: ${collected.reason}`);
+      else notify.success(`Source added. ${plural(collected.added, 'article')} collected.`);
+    } catch (error) {
+      notify.error(`Source saved, but it could not be read: ${messageOf(error)}`);
+    }
+    setSaving(false);
+    onSaved();
+  }
+
+  const answer = check?.for === address.trim() ? check.result : null;
+
+  return (
+    <form onSubmit={save} noValidate className="space-y-4">
+      <h2 className="text-lg font-semibold text-gray-900">New source</h2>
+      <div className="max-h-[60vh] space-y-4 overflow-y-auto pr-1">
+        <div className="space-y-1.5">
+          <Label htmlFor="source-name">Name<span className="ml-1 text-error-600">*</span></Label>
+          <Input id="source-name" value={name} onChange={(e) => setName(e.target.value)} />
+          {missing.name && !name.trim() ? <p className="text-xs text-error-600">Name is required.</p> : null}
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="source-address">Address<span className="ml-1 text-error-600">*</span></Label>
+          <Input
+            id="source-address"
+            value={address}
+            onChange={(e) => setAddress(e.target.value)}
+            onBlur={() => void look()}
+            placeholder="Site or feed address"
+          />
+          {missing.address && !address.trim() ? <p className="text-xs text-error-600">Address is required.</p> : null}
+          <p aria-live="polite" className={`text-xs ${answer && !answer.readable ? 'text-error-600' : 'text-neutral-600'}`}>
+            {checking
+              ? 'Checking the address…'
+              : answer
+                ? answer.readable
+                  ? `Readable. Latest: ${answer.sample?.title ?? ''}`
+                  : `Not readable: ${answer.reason}`
+                : ''}
+          </p>
+        </div>
+        {fixed ? null : (
+          <div className="space-y-1.5">
+            <Label htmlFor="source-project">Project<span className="ml-1 text-error-600">*</span></Label>
+            <select
+              id="source-project"
+              value={chosen}
+              onChange={(e) => setChosen(e.target.value)}
+              className="h-10 w-full rounded-md border border-border bg-white px-3 text-sm"
+            >
+              <option value="">Choose…</option>
+              {projects.map((p) => (
+                <option key={p.path} value={p.path}>
+                  {p.clientName ? `${p.clientName} — ${p.label}` : p.label}
+                </option>
+              ))}
+            </select>
+            {missing.project && !chosen ? <p className="text-xs text-error-600">Choose a project.</p> : null}
+          </div>
+        )}
+        {EXTRA_FIELDS.flatMap((field) => type.attributes.filter((a) => a.name === field)).map((a) => (
+          <AttributeField key={a.name} attr={a} value={values[a.name]} onChange={(v) => setValues((prev) => ({ ...prev, [a.name]: v }))} />
+        ))}
+      </div>
+      {scopes.isError ? <p className="text-xs text-error-600">Could not load your projects. Close this and try again.</p> : null}
+      <div className="flex justify-end gap-2 border-t border-gray-100 pt-4">
+        <Button type="button" variant="outline" onClick={onCancel} disabled={saving}>Cancel</Button>
+        <Button type="submit" disabled={saving || !scopes.data}>{saving ? 'Adding…' : 'Add source'}</Button>
+      </div>
+    </form>
+  );
+}

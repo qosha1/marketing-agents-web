@@ -18,7 +18,7 @@ import { Check, ChevronDown, FolderKanban, LayoutGrid } from 'lucide-react';
 import { listAllEntities } from '@/lib/foundry-api';
 import { PROJECT_TYPE } from '@/lib/projects';
 import { describeActive, setActiveProjectId, switcherModel, type ProjectChoice } from '@/lib/project-scope';
-import { useActiveProjectId } from '@/lib/use-active-project';
+import { switchProject, useActiveProjectId } from '@/lib/use-active-project';
 
 function Avatar({ text, small }: { text: string; small?: boolean }) {
   return (
@@ -78,11 +78,7 @@ export function ProjectSwitcher({ onNavigate }: { onNavigate?: () => void }) {
   function pick(path: string | null) {
     setOpen(false);
     if (path === active) return;
-    setActiveProjectId(path);
-    // Every list re-asks with the new scope.
-    void queryClient.invalidateQueries({
-      predicate: (q) => q.queryKey[0] !== 'projects' && q.queryKey[0] !== 'schema-types',
-    });
+    switchProject(queryClient, path);
   }
 
   const none = scopes.isSuccess && model.projects.length === 0;

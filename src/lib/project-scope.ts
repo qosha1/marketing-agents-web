@@ -39,7 +39,7 @@ export function setActiveProjectId(path: string | null): void {
 
 type TypeLike = { key: string; config?: Record<string, unknown> } | undefined;
 
-function declaredPathAttr(type: TypeLike): string | null {
+export function declaredPathAttr(type: TypeLike): string | null {
   const scope = (type?.config as { scope?: Record<string, unknown> } | undefined)?.scope;
   const attr = scope?.pathAttribute ?? scope?.path_attribute;
   return typeof attr === 'string' && attr ? attr : null;

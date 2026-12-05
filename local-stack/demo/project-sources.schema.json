@@ -1,0 +1,27 @@
+{
+  "$schema_note": "Per-project sources and documents (startsim-iv18p), applied by the demo stack on top of local-stack/schema/marketing-agents.json. KEPT OUT OF scripts/schemas IN start-simpli-api ON PURPOSE: declaring this scope on a tenant that already holds documents hides them from every project view, and no tenant gets it without that decision being taken.",
+  "types": [
+    {"key": "scope", "label": "Scope", "config": {"access": {}, "scope": {"path_attribute": "path", "parent_attribute": "parent"}}, "attributes": [{"name": "name", "data_type": "text", "required": true, "config": {}}, {"name": "kind", "data_type": "enum", "required": false, "config": {"choices": ["client", "project", "campaign"]}}, {"name": "path", "data_type": "text", "required": true, "config": {}}, {"name": "parent", "data_type": "text", "required": false, "config": {}}, {"name": "active", "data_type": "boolean", "required": false, "config": {}}, {"name": "brand_voice", "data_type": "longtext", "required": false, "config": {}}, {"name": "priority_framework", "data_type": "longtext", "required": false, "config": {}}, {"name": "guardrails", "data_type": "longtext", "required": false, "config": {}}, {"name": "services", "data_type": "longtext", "required": false, "config": {}}]},
+    {
+      "key": "source",
+      "label": "Source",
+      "config": { "access": {}, "scope": { "path_attribute": "scope_path", "edge": "source_in_scope" } },
+      "attributes": [
+        { "name": "scope_path", "data_type": "text", "required": false, "config": {} },
+        { "name": "last_check_status", "data_type": "text", "required": false, "config": {} },
+        { "name": "last_check_message", "data_type": "text", "required": false, "config": {} },
+        { "name": "last_checked_at", "data_type": "text", "required": false, "config": {} }
+      ]
+    },
+    {
+      "key": "news_item",
+      "label": "News item",
+      "config": { "access": {}, "scope": { "path_attribute": "scope_path", "edge": "news_item_in_scope" } },
+      "attributes": [{ "name": "scope_path", "data_type": "text", "required": false, "config": {} }]
+    }
+  ],
+  "relationships": [
+    { "key": "source_in_scope", "label": "Source in scope", "source_type": "source", "target_type": "scope" },
+    { "key": "news_item_in_scope", "label": "News item in scope", "source_type": "news_item", "target_type": "scope" }
+  ]
+}

@@ -46,14 +46,19 @@ SCOPES = [
               "A short monthly letter to clients. Friendly, first person plural, no jargon."),
 ]
 
+# key, name, type, tier, project. A source belongs to one project, and so do its articles.
+OUTLETS = [
+    ("standards-office", "Standards Office notices", "government_body", 1, FOOD),
+    ("grocery-trade-weekly", "Grocery Trade Weekly", "independent_press", 2, FOOD),
+    ("small-food-federation", "Small Food Federation", "institutional", 2, FOOD),
+    ("small-business-post", "Small Business Post", "independent_press", 3, NEWSLETTER),
+]
+PROJECT_OF = {key: project for key, _, _, _, project in OUTLETS}
+
 SOURCES = [
     row("source", f"demo-source-{key}", name,
-        {"domain": f"{key}.example", "source_type": kind, "tier": tier, "active": True})
-    for key, name, kind, tier in [
-        ("standards-office", "Standards Office notices", "government_body", 1),
-        ("grocery-trade-weekly", "Grocery Trade Weekly", "independent_press", 2),
-        ("small-food-federation", "Small Food Federation", "institutional", 2),
-    ]
+        {"domain": f"{key}.example", "source_type": kind, "tier": tier, "active": True}, project)
+    for key, name, kind, tier, project in OUTLETS
 ]
 
 # key, source key, source name, days ago, headline, text
@@ -70,6 +75,9 @@ NEWS = [
     ("member-survey", "small-food-federation", "Small Food Federation", 6,
      "Members say relabelling is their biggest worry",
      "In the federation's own survey, members ranked relabelling above energy costs."),
+    ("delivery-times", "small-business-post", "Small Business Post", 3,
+     "Packaging deliveries are slipping, readers say",
+     "Readers who run small firms report waiting longer for trays and cartons this quarter."),
 ]
 
 NEWS_ROWS = [
@@ -77,7 +85,7 @@ NEWS_ROWS = [
         {"url": f"https://{src}.example/{key}", "title": title, "snippet": text, "content": text,
          "domain": f"{src}.example", "source_name": source_name, "lang": "en", "market": "UK",
          "published_at": at(-ago), "first_seen": day(-ago), "last_seen": day(-ago),
-         "times_seen": 1, "status": "new"})
+         "times_seen": 1, "status": "new"}, PROJECT_OF[src])
     for key, src, source_name, ago, title, text in NEWS
 ]
 
@@ -105,9 +113,9 @@ TOPICS = [
           "written", ["member-survey", "tray-costs"]),
     topic("lead-times", NEWSLETTER, "Order packaging earlier this quarter",
           "A short heads-up to clients about slower deliveries.",
-          "written", ["tray-costs"]),
+          "written", ["delivery-times"]),
     topic("energy", NEWSLETTER, "Energy costs round-up",
-          "Too broad for this letter.", "rejected", ["member-survey"]),
+          "Too broad for this letter.", "rejected", ["delivery-times"]),
 ]
 
 

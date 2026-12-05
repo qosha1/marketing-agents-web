@@ -21,7 +21,9 @@ Ports: `DEMO_PORT_GATEWAY`, `_DEVAUTH`, `_TENANT`, `_FRONTEND`, `_WRITER` (4410-
 - Real: projects, source settings, research lists, topic pages, content review, comments, scheduling, calendar.
 - Written by hand, not by AI: all seeded drafts and topics.
 - Stand-in: the draft writer. It only repeats the topic, and says so in the draft.
-- Not there yet: collecting documents from sources, suggesting topics, sign-up, payment.
-  Sources are not yet tied to a project, so a source applies to every project.
-  A project's source count shows a dash until sources are tied to projects.
-  Translate is not offered: no translation model is configured here.
+- Real once the tenant has the source routes (start-simpli-api, startsim-iv18p): checking an address,
+  and collecting a saved source into its project. Without them a source is saved and nothing is read.
+- Not there yet: collecting on a schedule, suggesting topics, sign-up, payment.
+- Each source and its documents belong to one project (local-stack/demo/project-sources.schema.json).
+  The seeded addresses end in .example, so reading them fails; add a real site to see collection.
+- Translate is not offered: no translation model is configured here.
